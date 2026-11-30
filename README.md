@@ -5,6 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Play on itch.io](https://img.shields.io/badge/play-itch.io-fa5c5c.svg)](https://cptnope.itch.io/survival-game-web-demo)
 [![Donate on itch.io](https://img.shields.io/badge/donate-itch.io-3f7a45.svg)](https://cptnope.itch.io/survival-game-web-demo/donate)
+[![Discord](https://img.shields.io/badge/discord-join%20the%20chat-5865F2.svg?logo=discord&logoColor=white)](https://discord.gg/eXWcYpUf4T)
 
 [![The Wilds: an explorer with a torch beside a campfire at dusk](icons/the-wilds-social.jpg)](https://cptnope.itch.io/survival-game-web-demo)
 
