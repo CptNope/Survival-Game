@@ -7,9 +7,25 @@ covers every version: up to v0.11.0 each has a post of its own, and from
 v0.12.0 on a post may cover several, under the newest one's number.
 The README has the full notes for every update.
 
+## v0.16.1 (2026-12-09)
+
+### Fixed
+- **The game pausing at random on a phone.** Losing window focus opened the
+  pause menu. That suits a keyboard, but on a phone the window loses focus
+  for reasons of its own: on itch.io the game sits in a frame, and a touch on
+  the page around it paused the game. With touch controls in use, only
+  leaving the tab or the app pauses now. Held controls are no longer dropped
+  on a lost focus either.
+
+Thanks to Jace Holman, who played it on his phone and reported both the
+pausing and the clunky controls in the Indie Game Players & Developers group
+on Facebook. This release and v0.16.0 are the answer to that report.
+
 ## v0.16.0 (2026-12-09)
 
-Players on phones reported stutter and janky controls.
+A player on a phone reported that the game kept pausing at random and that
+the touch controls were clunky. This release deals with the long frames and
+the controls; v0.16.1 deals with the pausing itself.
 
 ### Changed
 - **Steadier frames** ([#36](https://github.com/CptNope/Survival-Game/pull/36)).
