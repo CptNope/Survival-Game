@@ -8,6 +8,7 @@ import { createAvatarModel } from '../models/avatar.js';
 import { AVATAR, avatarPose, gait, ease } from '../avatar.js';
 import { createAxeModel, createSpearModel, createTorchModel } from '../models/wilderness.js';
 import { CREATURES } from '../creatures.js';
+import { withinReach } from '../solids.js';
 
 const EYE_HEIGHT = 2;
 
@@ -225,7 +226,8 @@ export class ViewSystem {
     // screen; overhead (and a third-person miss) takes whatever is in front.
     pick(reach) {
         if (this.mode === 'third') {
-            const hit = this.scene.pickWithRay(this.camera.getForwardRay(reach + this.zoom.third + 4));
+            const ray = this.camera.getForwardRay(reach + this.zoom.third + 4);
+            const hit = this.scene.pickWithRay(ray, withinReach(ray.origin, ray.length));
             if (hit?.hit && hit.pickedPoint) {
                 const eye = this.body.position, yaw = this.body.rotation.y;
                 const dx = hit.pickedPoint.x - eye.x, dz = hit.pickedPoint.z - eye.z;

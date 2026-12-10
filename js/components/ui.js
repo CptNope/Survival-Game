@@ -298,7 +298,7 @@ export class UISystem {
         if (menu) {
             const rows = list => '<dl class="key-list">' + list.map(([keys, action]) => `<div><dt>${keys.split(' ').map(key => `<kbd>${key}</kbd>`).join('')}</dt><dd>${action}</dd></div>`).join('') + '</dl>';
             this.$('controls').innerHTML = this.game.touchControls?.enabled
-                ? rows([['Stick', 'Move'], ['Drag', 'Look around; pinch to zoom the outside views'], ['HIT', 'Hold to gather or attack; tap to cast a line'], ['USE', 'Drink, sleep, open chests, plant, use places, take doors and stairs'], ['JUMP', 'Jump; double tap to fly'], ['RUN', 'Hold to sprint'], ['DODGE', 'A short dash that blows miss'], ['HEAL', 'Use your best remedy'], ['BOW', 'Hold to draw, let go to loose'], ['TORCH', 'Light or put away the torch'], ['SKILL', 'Heavy sweep; cancels building'], ['DOWN', 'Descend while flying, or dive'], ['View', 'First-person, third-person or overhead'], ['Compass', 'Tap for the map']])
+                ? rows([['Stick', 'Move. It starts under your thumb anywhere in the lower left'], ['Drag', 'Look around, from open view or from a button you are holding; pinch to zoom the outside views'], ['HIT', 'Hold to gather or attack; tap to cast a line'], ['USE', 'Drink, sleep, open chests, plant, use places, take doors and stairs'], ['JUMP', 'Jump; double tap to fly'], ['RUN', 'Tap to sprint; tap again, or stop, to walk'], ['DODGE', 'A short dash that blows miss'], ['HEAL', 'Use your best remedy'], ['BOW', 'Hold to draw, let go to loose'], ['TORCH', 'Light or put away the torch'], ['SKILL', 'Heavy sweep; cancels building'], ['DOWN', 'Descend while flying, or dive'], ['View', 'First-person, third-person or overhead'], ['Compass', 'Tap for the map']])
                 : rows([['W A S D', 'Move'], ['Shift', 'Sprint'], ['Click', 'Hold to gather or attack; cast a line'], ['Right-click', 'Heavy sweep; cancels building'], ['E', 'Drink, sleep, open chests, plant, use places, take doors and stairs'], ['Space', 'Jump; double tap to fly'], ['Ctrl', 'Descend or dive'], ['Q', 'Dodge'], ['H', 'Quick heal'], ['R', 'Hold to draw the bow; rotates a build preview'], ['F', 'Torch'], ['V', 'Change view; mouse wheel zooms'], ['T', 'Dog: stay or follow'], ['C B G', 'Craft, Build, Gear'], ['K N', 'Perks, Map'], ['M P', 'Mute, Save'], ['Esc', 'Pause']]);
             const progression = this.game.progression;
             if (progression) this.$('stats').innerHTML = `<div><dt>Day</dt><dd>${this.game.dayCount}</dd></div><div><dt>Field notes</dt><dd>${progression.completed.size}</dd></div>` +
@@ -642,31 +642,44 @@ export class UISystem {
         progress.textContent = discoveredCount ? `${discoveredCount} place${discoveredCount === 1 ? '' : 's'} found` : 'Walk up to a place to search it';
     }
     updateWeatherUI(label) {
-        this.$('weather-status').textContent = label;
+        this.setText('weather-status', label);
     }
+    // The HUD is refreshed ten times a second and nearly always says what it
+    // said before. Writing the same words again still makes the browser lay
+    // the page out afresh, so these two only write when something has changed.
+    setText(id, value) {
+        const element = this.$(id);
+        if (element && element.textContent !== value) element.textContent = value;
+    }
+    setBar(id, value) {
+        const element = this.$(id), level = Math.round(value * 10) / 10;
+        if (element && element.value !== level) element.value = level;
+    }
+
     updateSurvivalUI() {
         const survival = this.game.survivalSystem;
         if (!survival) return;
-        for(const [id,level] of [['hunger',survival.hunger],['thirst',survival.thirst],['cold',survival.cold]]) {
-            this.$(id).value=level;
-            this.$(id+'-value').textContent=Math.ceil(level)+'%';
-        }
-        if (this.game.inventorySystem.inventory.waterskin > 0)
-            this.$('thirst-value').textContent = `${'●'.repeat(survival.water)}${'○'.repeat(WATERSKIN_CAPACITY - survival.water)} ${Math.ceil(survival.thirst)}%`;
+        const skin = this.game.inventorySystem.inventory.waterskin > 0
+            ? `${'●'.repeat(survival.water)}${'○'.repeat(WATERSKIN_CAPACITY - survival.water)} ` : '';
+        this.setBar('hunger', survival.hunger); this.setText('hunger-value', Math.ceil(survival.hunger) + '%');
+        this.setBar('thirst', survival.thirst); this.setText('thirst-value', skin + Math.ceil(survival.thirst) + '%');
+        this.setBar('cold', survival.cold); this.setText('cold-value', Math.ceil(survival.cold) + '%');
         const root = this.$('hud');
         root.classList.toggle('need-hunger', survival.hunger < 20);
         root.classList.toggle('need-thirst', survival.thirst < 20);
         root.classList.toggle('need-cold', survival.cold > 70);
     }
     updateHealthUI(health, max) {
-        this.$('health').value = health / max * 100;
-        this.$('health-value').textContent = `${Math.ceil(health)} / ${max}`;
+        this.setBar('health', health / max * 100);
+        this.setText('health-value', `${Math.ceil(health)} / ${max}`);
         this.$('hud').classList.toggle('low-health', health > 0 && health / max < .3);
     }
     updateOxygenUI(oxygen, max) {
-        this.$('oxygen-row').hidden = oxygen >= max - .5;
-        this.$('oxygen').value = oxygen / max * 100;
-        this.$('oxygen-value').textContent = `${Math.ceil(oxygen)}%`;
+        const full = oxygen >= max - .5, row = this.$('oxygen-row');
+        if (row.hidden !== full) row.hidden = full;
+        if (full) return;
+        this.setBar('oxygen', oxygen / max * 100);
+        this.setText('oxygen-value', `${Math.ceil(oxygen)}%`);
     }
     showNotification(message) {
         this.$('toast').textContent = message;
@@ -715,7 +728,14 @@ export class UISystem {
             ? `${placing.blocked} · Esc to cancel`
             : `Click to place ${BUILDINGS[placing.type].name.toLowerCase()} · R to rotate · Esc to cancel`;
         if (this.gatherHint && performance.now() < this.gatherHint.until) return this.gatherHint.text;
-        const obj = game.inventorySystem.findTarget();
+        // Through the player's own eyes one look serves both questions (what
+        // can be gathered, and what can be fought): whatever is nearest along
+        // the line of sight is nearest for either reach. The outside views
+        // aim differently for each, so they still look twice.
+        const reach = game.combatSystem.reach?.() ?? 5;
+        const look = game.viewSystem && !game.viewSystem.firstPerson ? undefined : game.pickTarget?.(Math.max(5, reach));
+        const within = range => look === undefined ? undefined : look?.hit && (look.distance ?? 0) <= range ? look : null;
+        const obj = game.inventorySystem.findTarget(within(5));
         if (obj) {
             const resource = RESOURCES[obj.type];
             const needed = hitsNeeded(obj.type, inv);
@@ -724,7 +744,7 @@ export class UISystem {
             return `Hold click to ${resource.verb} ${resource.label}${left > 1 ? ` · ${left} swings` : ''}`;
         }
         // A creature under the reticle: its name and how much fight is left in it.
-        const creature = game.combatSystem.targeted();
+        const creature = game.combatSystem.targeted(within(reach));
         if (creature) {
             const def = CREATURES[creature.kind];
             return `${def?.label || creature.kind} · ${Math.max(0, Math.ceil(creature.health))} / ${creature.maxHealth || Math.ceil(creature.health)}`;
@@ -782,7 +802,8 @@ export class UISystem {
         if (dogButton.hidden !== !dog) dogButton.hidden = !dog;
         if (dog && dogButton.textContent !== dog) dogButton.textContent = dog;
         const season = this.game.seasons ? this.game.seasons.def.name.toUpperCase() + ' · ' : '';
-        this.$('world-clock').textContent = `${season}DAY ${this.game.dayCount} · ${clockTime(this.game.dayTime, this.game.dayLength)}`;
+        const clock = `${season}DAY ${this.game.dayCount} · ${clockTime(this.game.dayTime, this.game.dayLength)}`;
+        if (this.$('world-clock').textContent !== clock) this.$('world-clock').textContent = clock;
         if (this.game.paused) return;
         const facing = compass(p.camera.rotation.y);
         if (this.$('compass-facing').textContent !== facing) this.$('compass-facing').textContent = facing;
@@ -794,7 +815,7 @@ export class UISystem {
             .replace(' · R to rotate · Esc to cancel', ' · SKILL cancels').replace(' · Esc to cancel', ' · SKILL cancels')
             .replace('Space to land / Ctrl to descend', 'JUMP to land / DOWN to descend')
             .replace('Space to surface', 'JUMP to surface').replace('Ctrl to dive', 'DOWN to dive');
-        this.$('target-hint').textContent = hint;
+        if (this.$('target-hint').textContent !== hint) this.$('target-hint').textContent = hint;
         this.$('hud').classList.toggle('placing', Boolean(this.game.buildSystem.placing));
         document.body.classList.toggle('underwater', Boolean(p.isUnderwater));
     }

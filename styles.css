@@ -380,17 +380,37 @@ body.underwater::before{content:'';position:fixed;inset:0;z-index:1;pointer-even
 }
 
 /* --- Touch: thumbs at the bottom, information at the top -------------------- */
-#touch-controls{display:none;position:fixed;inset:0;z-index:6;pointer-events:none}
+#touch-controls{display:none;position:fixed;inset:0;z-index:6;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 @media (any-pointer:coarse){#touch-controls:not([hidden]){display:block}}
 .touch-stick{position:absolute;left:max(.75rem,var(--safe-l));bottom:max(.75rem,var(--safe-b));width:7.5rem;height:7.5rem;pointer-events:auto;touch-action:none;
-  border-radius:50%;background:rgb(12 23 20 / .5);border:1px solid rgb(214 231 184 / .25)}
+  border-radius:50%;background:rgb(12 23 20 / .5);border:1px solid rgb(214 231 184 / .25);will-change:transform}
+/* The stick sits under the thumb wherever it comes down in its corner. */
+.touch-stick.held{background:rgb(12 23 20 / .66);border-color:rgb(214 231 184 / .5)}
 .touch-stick-track{position:absolute;inset:.5rem;border:2px solid rgb(214 231 184 / .42);border-radius:50%}
 .touch-stick-knob{position:absolute;left:calc(50% - 1.5625rem);top:calc(50% - 1.5625rem);width:3.125rem;height:3.125rem;border-radius:50%;
   background:#8fa56c;border:2px solid #e3f0c4;box-shadow:0 .2rem .6rem rgb(0 0 0 / .4);will-change:transform}
-.touch-actions{position:absolute;right:max(.75rem,var(--safe-r));bottom:max(.75rem,var(--safe-b));display:grid;grid-template-columns:repeat(4,3rem);gap:.375rem;pointer-events:auto}
-.touch-actions button{width:3rem;height:3rem;min-height:0;padding:0;border-radius:.75rem;background:rgb(20 40 32 / .9);border-color:rgb(214 231 184 / .3);
+/* HIT is the button held most, so it is the big one in the corner where the
+   thumb rests, with JUMP beside it. The rest sit above, a short reach away. */
+.touch-actions{position:absolute;right:max(.75rem,var(--safe-r));bottom:max(.75rem,var(--safe-b));display:grid;grid-template-columns:repeat(4,3rem);grid-auto-rows:3rem;gap:.375rem;pointer-events:auto;
+  grid-template-areas:"torch heal descend special" "bow sprint dodge drink" ". jump attack attack"}
+.touch-actions button{width:auto;height:auto;min-width:0;min-height:0;padding:0;border-radius:.75rem;background:rgb(20 40 32 / .9);border-color:rgb(214 231 184 / .3);
   font-size:.75rem;font-weight:700;letter-spacing:0;touch-action:none;user-select:none;-webkit-user-select:none}
+.touch-actions [data-action="attack"]{grid-area:attack;font-size:.9375rem}
+.touch-actions [data-action="jump"]{grid-area:jump}
+.touch-actions [data-action="sprint"]{grid-area:sprint}
+.touch-actions [data-action="drink"]{grid-area:drink}
+.touch-actions [data-action="special"]{grid-area:special}
+.touch-actions [data-action="descend"]{grid-area:descend}
+.touch-actions [data-action="torch"]{grid-area:torch}
+.touch-actions [data-action="dodge"]{grid-area:dodge}
+.touch-actions [data-action="heal"]{grid-area:heal}
+.touch-actions [data-action="bow"]{grid-area:bow}
 .touch-actions button.pressed{background:var(--accent);color:var(--accent-ink);transform:scale(.94)}
+/* RUN is a switch: lit while it is on. */
+.touch-actions [data-action="sprint"].on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+/* A quick double tap on a HUD button should press it twice, not zoom the page. */
+#hud.touch button{touch-action:manipulation}
+#hud.touch .touch-actions button{touch-action:none}
 .touch-actions [data-action="attack"]{background:#56754d;border-color:#d5f3bd}
 .touch-actions [data-action="jump"]{background:#395f68;border-color:#a0e4ef}
 .touch-actions [data-action="drink"]{background:#3d5a66;border-color:#9fd0e0}
@@ -441,16 +461,16 @@ body.view-third #hud.touch #target-hint,body.view-overhead #hud.touch #target-hi
 /* Small phones: a slightly smaller stick so the action grid never touches it. */
 @media (max-width:389px){
   .touch-stick{width:6.75rem;height:6.75rem}
-  .touch-actions{grid-template-columns:repeat(4,2.875rem);gap:.3125rem}
-  .touch-actions button{width:2.875rem;height:2.875rem}
+  .touch-actions{grid-template-columns:repeat(4,2.875rem);grid-auto-rows:2.875rem;gap:.3125rem}
   #hud.touch{--thumbs:10.25rem}
 }
 /* Tablets: bigger controls, and room for the field note's text. */
 @media (min-width:700px) and (min-height:700px){
   .touch-stick{width:9rem;height:9rem}
   .touch-stick-knob{left:calc(50% - 1.875rem);top:calc(50% - 1.875rem);width:3.75rem;height:3.75rem}
-  .touch-actions{grid-template-columns:repeat(4,3.75rem);gap:.5rem}
-  .touch-actions button{width:3.75rem;height:3.75rem;font-size:.8125rem}
+  .touch-actions{grid-template-columns:repeat(4,3.75rem);grid-auto-rows:3.75rem;gap:.5rem}
+  .touch-actions button{font-size:.8125rem}
+  .touch-actions [data-action="attack"]{font-size:1.0625rem}
   #hud.touch{--thumbs:13.25rem;
     grid-template-rows:auto auto minmax(0,1fr) auto auto;
     grid-template-areas:
@@ -475,8 +495,8 @@ body.view-third #hud.touch #target-hint,body.view-overhead #hud.touch #target-hi
 /* A phone on its side: two rows of actions, menus along the top. */
 @media (max-height:520px){
   .touch-stick{width:6.75rem;height:6.75rem}
-  .touch-actions{grid-template-columns:repeat(5,2.875rem);gap:.3125rem}
-  .touch-actions button{width:2.875rem;height:2.875rem}
+  .touch-actions{grid-template-columns:repeat(5,2.875rem);grid-auto-rows:2.875rem;gap:.3125rem;
+    grid-template-areas:"torch heal descend dodge special" "bow sprint drink attack attack" ". . jump attack attack"}
   #hud.touch{--thumbs:0rem;padding-bottom:max(.5rem,var(--safe-b));
     grid-template-columns:11rem minmax(0,1fr) 12.5rem;
     grid-template-rows:2.75rem auto minmax(0,1fr);

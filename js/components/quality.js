@@ -1,4 +1,4 @@
-import { QUALITY, AUTO, isQuality, startingLevel, hardwareScale, autoStep } from '../quality.js';
+import { QUALITY, AUTO, AUTO_KEY, isQuality, startingLevel, hardwareScale, autoStep, rememberAuto, recallAuto } from '../quality.js';
 
 // Applies the graphics setting to the engine and, on Auto, watches the frame
 // rate and trades resolution (then shadows) for smoothness.
@@ -8,6 +8,10 @@ export class QualitySystem {
         this.touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
         const ceiling = startingLevel(this.touch);
         this.auto = {level: ceiling, scale: 1, slow: 0, fast: 0, ceiling};
+        // Start where this device settled last time.
+        let kept = null;
+        try { kept = recallAuto(globalThis.localStorage?.getItem(AUTO_KEY), ceiling); } catch { /* No storage: start fresh. */ }
+        if (kept) Object.assign(this.auto, kept);
         this.elapsed = 0;
         this.frames = 0;
         this.settle = 3;     // Seconds to ignore after a change, a pause or loading.
@@ -61,6 +65,9 @@ export class QualitySystem {
         const next = autoStep(this.auto, this.fps);
         const changed = next.level !== this.auto.level || next.scale !== this.auto.scale;
         this.auto = next;
-        if (changed) { this.apply(); this.settle = 1.5; }
+        if (changed) {
+            this.apply(); this.settle = 1.5;
+            try { globalThis.localStorage?.setItem(AUTO_KEY, rememberAuto(next)); } catch { /* Best effort. */ }
+        }
     }
 }

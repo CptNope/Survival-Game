@@ -2,6 +2,7 @@ import { regionAt, wildlifeFor } from '../regions.js';
 import { ITEMS } from '../resources.js';
 import { createDeerModel, createRabbitModel, createWolfModel, animateDeer, animateRabbit } from '../models/wilderness.js';
 import { createCreatureModel } from '../models/creatures.js';
+import { Herd } from '../models/herd.js';
 import { CREATURES, ELITE, scaleFor, ALPHA, wolfBite, wolfName, nightWolf } from '../creatures.js';
 import { CreatureAI } from './creatures.js';
 import { RAID_SIGHT } from '../raids.js';
@@ -18,6 +19,9 @@ export class AnimalSystem {
         this.maxAnimals = 12;
         this.maxWolves = 3;
         this.ai = new CreatureAI(game); // Drives boars, bears and everything underground.
+        // Deer, rabbits and wolves are copies of a few originals, built up front.
+        this.herd = new Herd(game.scene);
+        this.herd.warm();
         // Establish life in the world immediately rather than waiting
         // ten seconds for the first deer to appear.
         this.seedNearbyAnimals();
@@ -142,7 +146,8 @@ export class AnimalSystem {
 
         // Spawn new animals occasionally
         this.animalSpawnTimer += this.game.scene.getEngine().getDeltaTime();
-        if (this.animalSpawnTimer > this.animalSpawnInterval && this.animals.length < this.maxAnimals) {
+        // (If this frame is already loading country, the newcomer waits a frame.)
+        if (this.animalSpawnTimer > this.animalSpawnInterval && this.animals.length < this.maxAnimals && this.game.claimHeavy?.() !== false) {
             this.animalSpawnTimer = 0;
             
             // Spawn animal at random position near player
@@ -216,7 +221,9 @@ export class AnimalSystem {
     spawnAnimal(x, y, z, kind = 'deer', options = {}) {
         const seed = Math.floor(x * 1000 + z * 13);
         const def = CREATURES[kind] || CREATURES.deer;
-        const model = def.brain ? createCreatureModel(this.game.scene, kind, seed)
+        // The everyday three are copied; an alpha's dark coat is its own.
+        const model = !options.elite && this.herd?.has(kind) ? this.herd.spawn(kind, seed)
+            : def.brain ? createCreatureModel(this.game.scene, kind, seed)
             : kind === 'rabbit'
             ? createRabbitModel(this.game.scene, seed) : kind === 'wolf'
                 ? (options.elite ? createWolfModel(this.game.scene, seed, ALPHA.coat, ALPHA.lighter) : createWolfModel(this.game.scene, seed))

@@ -33,7 +33,7 @@ test('chunk queue deduplicates generation and skips stale out-of-range tiles', (
         chunkMap: new Map(), pendingChunks: [], pendingChunkKeys: new Set(),
         currentChunkX: 0, currentChunkZ: 0, renderDistance: 2
     });
-    world.generateChunk = (x, z) => { built.push([x, z]); world.chunkMap.set(`${x},${z}`, {}); };
+    world.chunkSteps = (x, z) => [() => { built.push([x, z]); world.chunkMap.set(`${x},${z}`, {x, z}); }];
     world.queueChunk(2, 1);
     world.queueChunk(2, 1);
     assert.equal(world.pendingChunks.length, 1);

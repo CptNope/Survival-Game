@@ -154,7 +154,7 @@ you the expedition's numbers, then lets you carry on.
 | **Pack nights** | On the last night of every season a pack hunts you at midnight. Break it for gear, outlast it until dawn, or lose it |
 | **Seasons** | Spring, summer, autumn and winter, three days each. The land changes colour, the weather and the cold change with it, and each season gives or takes something |
 | **World feel** | A day and night sky, rain, storms and snow, swimmable lakes, and sound made in code |
-| **Any screen** | An interface that scales from a small phone to a 4K monitor, touch controls, and a Graphics setting with an automatic mode |
+| **Any screen** | An interface that scales from a small phone to a 4K monitor, touch controls built round two thumbs, and a Graphics setting with an automatic mode that remembers what your device needed |
 | **Offline** | Installs as an app and plays offline once it has loaded online at least once. Saves live in your browser |
 
 ## The world
@@ -424,12 +424,12 @@ what each material makes.
 
 | Control | Action |
 | --- | --- |
-| **Stick** | Move. Half a push is half the pace |
-| **Drag** | Look around; pinch to zoom the outside views |
+| **Stick** | Move. It starts under your thumb wherever you touch the lower left of the view, and follows if you pull past its rim. Half a push is half the pace |
+| **Drag** | Look around, from open view or from a button you are holding; pinch to zoom the outside views |
 | **HIT** | Hold to gather or attack; tap to cast a line |
 | **USE** | Drink, sleep, open chests, plant, take doors and stairs; climb a watchtower, wake a waystone, use a haven |
 | **JUMP** | Jump; double tap to fly |
-| **RUN** | Hold to sprint |
+| **RUN** | Tap to sprint; tap again, or stop, to walk |
 | **DODGE** | A short dash that blows miss |
 | **HEAL** | Use your best remedy |
 | **BOW** | Hold to draw, let go to loose |
@@ -438,6 +438,10 @@ what each material makes.
 | **DOWN** | Descend while flying, or dive |
 | **View** | First-person, third-person or overhead |
 | **Compass** | Tap for the map |
+
+HIT is the large button in the corner under your right thumb, with JUMP
+beside it. The thumb holding HIT or BOW also aims: drag from the button and
+the view turns. The menu's look speed applies to touch as well as the mouse.
 
 **V** steps through the three camera views in order:
 
@@ -459,13 +463,13 @@ stateDiagram-v2
 | --- | --- |
 | **Engine** | [Babylon.js](https://www.babylonjs.com/), loaded from its CDN. Tests run against `babylonjs` 9.32.0 from npm |
 | **Language** | Plain JavaScript as ES modules, with HTML and CSS. No framework and no build step |
-| **Size** | About 12,800 lines of JavaScript in 64 modules |
+| **Size** | About 13,300 lines of JavaScript in 66 modules |
 | **Models** | Every tree, rock, creature and the explorer is low-poly geometry built in code. There are no model or texture downloads |
 | **Sound** | Synthesised in the browser with the Web Audio API |
 | **Saves** | `localStorage`, under `the-wilds-save-v1` and `the-wilds-settings-v1` |
 | **Offline** | A service worker caches the game's own files and the engine |
 | **Hosting** | GitHub Pages from `main`, and a zip of the same files on itch.io |
-| **Checks** | 260 unit tests on Node's test runner, plus a startup check in real desktop and mobile Chrome, run by GitHub Actions |
+| **Checks** | 283 unit tests on Node's test runner, plus a startup check in real desktop and mobile Chrome, run by GitHub Actions |
 
 ### How the code is arranged
 
@@ -542,7 +546,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    frame([Browser frame]) --> chunks[Build a little of any queued terrain]
+    frame([Browser frame]) --> chunks[Let go of one distant chunk, then build a few milliseconds of queued terrain]
     chunks --> slow[Every 0.65 s: buildings and fires]
     slow --> paused{Paused?}
     paused -->|Yes| eighth[Draw one frame in eight]
@@ -560,7 +564,10 @@ flowchart TD
     eighth --> draw
 ```
 
-The HUD is refreshed every frame, paused or not. Time-based work uses the
+The HUD is refreshed ten times a second, paused or not, and only writes to
+the page what has changed. Building terrain, a new animal and a place's models
+are each a good part of a frame on a phone, so only one of them is allowed in
+any frame; the others wait for the next. Time-based work uses the
 frame's length in seconds, capped at 0.05 s, so a hitch is never read as a
 leap. Walking is set in units a second (walk 6,
 sprint 9.5) for keyboard and touch alike.
@@ -603,7 +610,7 @@ npm ci
 npm test
 ```
 
-`npm test` runs 260 unit tests on Node's built-in test runner. They cover the
+`npm test` runs 283 unit tests on Node's built-in test runner. They cover the
 rule modules directly and drive the systems on Babylon's `NullEngine`, which
 needs no browser or graphics card.
 
@@ -636,10 +643,12 @@ timeline
                      : v0.13.0 The cook pot
                      : v0.14.0 Difficulty settings
                      : v0.15.0 An ending
+    9 December 2026 : v0.16.0 Smoother on phones
 ```
 
 | Version | Date | What it brought | Pull requests |
 | --- | --- | --- | --- |
+| **v0.16.0** | 9 Dec 2026 | Smoother on phones: steadier frames on every device, trunks you can walk round, and touch controls built for two thumbs | 36 |
 | **v0.15.0** | 22 Nov 2026 | An ending: the First Wolf leads the pack night after the three legends fall, and breaking it finishes the story | 33 |
 | **v0.14.0** | 22 Nov 2026 | Difficulty: Gentle, Standard and Harsh, on the menu and changeable at any time | 32 |
 | **v0.13.0** | 22 Nov 2026 | The cook pot: three stews cooked two servings at a time, carried, and eaten for a long effect | 31 |
@@ -2011,6 +2020,115 @@ waiting behind them. This gives the expedition a last night.
   standing still lost most of its health in three seconds, which is as it
   should be, but nobody has fought it with the gear and level a player would
   have by then. The numbers are in one line of `js/raids.js`.
+
+### Smoother on phones: steadier frames and controls for two thumbs
+
+Players on phones reported stutter, and controls that felt janky. Both were
+measured before anything was changed, and both turned out to have plain
+causes.
+
+#### What was making it stutter
+
+- **Loading country.** Crossing a chunk border threw five chunks away and
+  began five more, each built whole in a single frame. A chunk is now built
+  in four pieces (ground, trees and rocks, grass, anything to find) within a
+  few milliseconds a frame, and distant chunks are let go one a frame.
+- **The hint under the crosshair.** Ten times a second the game fired two rays
+  to see what you were aiming at, each tested against every mesh in the
+  country. A ray is now only tried against what is within reach, and in
+  first person one ray answers both questions.
+- **Trees solid as drawn.** Every step was tested against every triangle of
+  every tree nearby, boughs and all. Trunks, boulders, ore and cactus are now
+  circles on the ground, which costs almost nothing.
+- **The engine's own collision test.** It went through every mesh in the
+  world several times a step, whether or not anything solid was near. It is
+  now switched on only within a few paces of something built (a wall, a
+  palisade, a tower, a camp) and underground.
+- **Asking every tree whether it is in view.** Each chunk is asked once
+  instead, and the props of chunks out of view are not asked at all. The
+  picture is the same, pixel for pixel.
+- **New animals.** A deer was put together from twenty-odd shapes when it
+  spawned, every few seconds. Deer, rabbits and wolves are now copies of
+  three originals each, built during loading.
+- **Shaders.** Lighting the torch, standing by a fire or losing shadows made
+  the phone stop to compile new shaders. Each combination is now drawn once
+  behind the loading screen.
+- **Two heavy jobs in one frame.** A chunk, a new animal and a place's models
+  now take turns: one a frame.
+- **The HUD** wrote every label to the page ten times a second whether or
+  not it had changed. It now writes only what has changed.
+- **The automatic graphics setting** took about twenty-five seconds to come
+  down on a struggling phone, and lowered resolution even when the processor
+  was the trouble. Below 24 frames a second it now acts at once and in double
+  steps, notices when fewer pixels buy nothing and gives up shadows instead,
+  and remembers where it settled for the next visit.
+
+#### What was janky about the controls
+
+- **You could not get near a tree.** The player was a metre wide and trees
+  were solid out to their boughs, so a pine stopped you two paces short of
+  its trunk. You now walk up to the trunk and slide round it. Boulders can
+  be jumped.
+- **The stick had to be found.** It now starts under your thumb wherever you
+  touch the lower left of the view, and follows if you pull past its rim.
+  The dead zone no longer ends in a lurch.
+- **Holding HIT or BOW froze the view,** because the thumb that aims was busy.
+  Dragging from a held button now turns the view.
+- **RUN needed a third thumb.** It is now a switch: tap it on, and it goes
+  off when you stop.
+- **HIT was one small button among ten,** in the far corner of the grid. It
+  is now the large one under the right thumb, with JUMP beside it.
+- **The look speed setting did nothing on touch.** It does now.
+- A long press, a double tap or a pinch on the controls no longer brings up
+  a menu, selects text or zooms the page, and switching away from the game
+  lets go of everything held.
+
+#### Measured
+
+In a headless browser, on the same thirty-second journeys before and after.
+These are milliseconds of the game's own work per frame on a server
+processor; a phone is several times slower, so the same proportions apply to
+larger numbers there.
+
+| | Before | After |
+| --- | --- | --- |
+| On foot through the woods, per frame | 4.2 | 3.3, while covering twice the ground |
+| A fixed journey across country, per frame | 2.4 | 2.1 |
+| Deciding what is in view | 1.0 | 0.6 |
+| Collisions on foot | 0.7 | 0.1 |
+| The HUD and its aim check | 0.25 | 0.13 |
+| Longest single job: loading a chunk | 11 to 14 | 5 to 6 |
+| A new deer (a wolf or rabbit is quicker) | 7 to 9 | 2.5 to 3.5 |
+| Crossing a chunk border | 2.5 to 3.5 | 0.4 |
+| Shaders compiled in the middle of play | 8 | 1 |
+
+#### Verification
+
+- 283 unit tests pass, 23 of them new. They cover the circles (stopping,
+  sliding round, jumping a boulder, a felled tree, two close together), the
+  aiming ray giving the same answer as an unfiltered one, chunks built in
+  pieces being the same as chunks built whole, the queue's budget, unloading
+  one a frame and never a half-built or returned-to chunk, the one-heavy-job
+  rule, copied animals, the shader warm-up, the automatic setting, and the
+  touch controls driven through stand-in page elements.
+- The view shortcut is tested against the exact visibility of every mesh it
+  skips, over 240 camera poses, and eight live views were rendered both ways
+  and compared: no pixel differs.
+- 101 deliberate bugs were each caught by a test. Five were missed at first:
+  three tests were tightened, and two showed code that did nothing, which was
+  removed.
+- Played in a headless browser with real multi-touch: the stick under the
+  thumb, RUN, turning from a held HIT, look speed, walking into and round a
+  tree, felling one, and a palisade still stopping the player. Six earlier
+  playthroughs were replayed without error.
+- **Not verified here: a real phone.** The browser used for testing draws in
+  software, so only the game's own work could be measured, not a phone's
+  graphics chip, and nobody has held these controls. The first appearance of
+  each place (a tower, a haven) still takes one long frame; it no longer
+  lands on a frame that is also loading country.
+- Walking through woods is easier than it was, since trees no longer block
+  you from two paces out. That changes how a chase feels and has not been
+  played.
 
 ---
 

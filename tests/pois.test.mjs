@@ -903,3 +903,29 @@ test('the new places are wired into the interface', async () => {
     for (const stat of ['caches', 'wrecks', 'trades']) assert.ok(STAT_LABELS[stat], stat);
     assert.match(progression, /caches: 'Caches dug up'/);
 });
+
+test('a place\'s models wait for a frame that is not already loading country, one place at a time', () => {
+    const {game, pois, stand, tick} = world();
+    const den = first('den', 'meadow');
+    let free = false, asked = 0;
+    game.claimHeavy = () => { asked++; return free; };
+    stand(den, 200, 0); tick();
+    assert.equal(pois.meshes.size, 0, 'nothing is built on a busy frame');
+    assert.ok(asked >= 1);
+    assert.equal(pois.found.size, 0, 'nor found before it is there');
+    // The next time round the frame is free: one place is built, and only one.
+    free = true;
+    let granted = 0;
+    game.claimHeavy = () => granted++ === 0;
+    tick();
+    assert.equal(pois.meshes.size, 1);
+    const nearby = pois.meshes.size;
+    game.claimHeavy = () => true;
+    tick();
+    assert.ok(pois.meshes.has(den.id), 'the den is there once every place near has had its turn');
+    assert.ok(pois.meshes.size >= nearby);
+    // Without the rule (older fixtures, or a game that does not ration frames) it builds at once.
+    const plain = world();
+    plain.stand(den, 200, 0); plain.tick();
+    assert.ok(plain.pois.meshes.has(den.id));
+});

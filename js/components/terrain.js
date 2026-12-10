@@ -14,6 +14,36 @@ export const LAKE_EDGE = 0.7;
 export const SHORE_START = 0.58;
 export const LAKE_DEPTH = 3.4;
 
+// A placed prop stays where it is put. Working its position out once, now,
+// means a ray can find it before its first frame and the engine need not ask
+// every frame whether it has moved.
+// Milliseconds a frame may spend loading country before the rest waits.
+export const CHUNK_BUDGET = 4;
+const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+export function settle(mesh) {
+    mesh.computeWorldMatrix(true);
+    mesh.freezeWorldMatrix?.();
+    return mesh;
+}
+
+// Is any of a chunk's country inside the view? `planes` are the camera's six.
+// The box is drawn generously: a canopy overhangs its chunk's edge, hills
+// rise and lake beds fall, and wrongly saying "no" would make trees vanish
+// at the edge of the screen, where wrongly saying "yes" costs nothing.
+export const CHUNK_BOX = Object.freeze({margin: 6, low: -12, high: 40});
+export function chunkInView(chunkX, chunkZ, size, planes) {
+    const half = size / 2 + CHUNK_BOX.margin;
+    const west = chunkX * size - half, east = chunkX * size + half, south = chunkZ * size - half, north = chunkZ * size + half;
+    // A box is out of view only if it lies wholly behind one of the planes:
+    // test the corner furthest along each plane's inward normal.
+    for (const plane of planes) {
+        const n = plane.normal;
+        if (n.x * (n.x >= 0 ? east : west) + n.y * (n.y >= 0 ? CHUNK_BOX.high : CHUNK_BOX.low) + n.z * (n.z >= 0 ? north : south) + plane.d < 0) return false;
+    }
+    return true;
+}
+
 export class TerrainSystem {
     constructor(game) {
         this.game = game;
@@ -30,6 +60,7 @@ export class TerrainSystem {
         this.currentChunkX = 0;
         this.currentChunkZ = 0;
         this.coverScale = game.quality?.preset.cover ?? 1;
+        this.watchView();
         this.warmModels();
 
         // Player spawn parameters
@@ -114,16 +145,72 @@ export class TerrainSystem {
         this.pendingChunks.push({x, z, key});
     }
 
-    processChunkQueue() {
-        // One procedurally meshed chunk per frame, not 16 in one frame.
+    // Every frame the engine asks of every mesh whether it is in view, and
+    // most of the country kept loaded is behind the player or off to one
+    // side. Each chunk is asked once instead, and the trees, rocks, plants,
+    // ground and grass of chunks out of view are not asked at all. Anything
+    // that is not part of a chunk (animals, the player, places, the sky) is
+    // asked as before, so nothing new can go missing by being forgotten here.
+    watchView() {
+        const scene = this.scene, all = scene.getActiveMeshCandidates.bind(scene), list = {data: [], length: 0};
+        scene.getActiveMeshCandidates = () => {
+            const planes = scene.frustumPlanes;
+            if (!planes) return all();   // No camera yet.
+            for (const chunk of this.chunkMap.values()) chunk.inView = chunkInView(chunk.x, chunk.z, this.chunkSize, planes);
+            const meshes = scene.meshes, data = list.data;
+            let count = 0;
+            for (let i = 0; i < meshes.length; i++) {
+                const mesh = meshes[i], home = mesh.homeChunk;
+                if (!home || home.inView !== false) data[count++] = mesh;
+            }
+            data.length = count;
+            list.length = count;
+            return list;
+        };
+    }
+
+    // Called every frame. Country is let go of and built a piece at a time:
+    // a whole chunk is too much for one frame on a phone, and crossing a
+    // border used to throw five away and start five more in the same instant.
+    // `budget` is the milliseconds this frame may spend; whatever the budget,
+    // one piece of work is always done, so a slow device still gets there.
+    processChunkQueue(budget = CHUNK_BUDGET) {
+        const started = clock();
+        let worked = false;
+        if (this.unloading?.length) {
+            const key = this.unloading.shift(), chunk = this.chunkMap.get(key);
+            // Only if it is still out of range, and not half built.
+            if (chunk?.pending) this.unloading.push(key);
+            else if (chunk && this.beyond(chunk.x, chunk.z)) worked = this.unloadChunk(key, chunk);
+        }
+        while (!worked || clock() - started < budget) {
+            if (!this.building) {
+                const next = this.nextQueued();
+                if (!next) break;
+                this.building = this.chunkSteps(next.x, next.z);
+            }
+            this.building.shift()();
+            worked = true;
+            // One whole chunk a frame at most, however fast the device.
+            if (!this.building.length) { this.building = null; break; }
+        }
+        if (worked) this.game?.claimHeavy?.();
+        return worked;
+    }
+
+    // The next queued chunk still worth building.
+    nextQueued() {
         while (this.pendingChunks.length) {
             const next = this.pendingChunks.shift();
             this.pendingChunkKeys.delete(next.key);
-            if (Math.max(Math.abs(next.x - this.currentChunkX),
-                    Math.abs(next.z - this.currentChunkZ)) > this.renderDistance) continue;
-            this.generateChunk(next.x, next.z);
-            break;
+            if (!this.beyond(next.x, next.z) && !this.chunkMap.has(next.key)) return next;
         }
+        return null;
+    }
+
+    // Is this chunk further off than the country kept loaded?
+    beyond(x, z) {
+        return Math.max(Math.abs(x - this.currentChunkX), Math.abs(z - this.currentChunkZ)) > this.renderDistance;
     }
 
     // Create a flat area for player spawning
@@ -140,15 +227,40 @@ export class TerrainSystem {
 
     }
 
-    // Generate a terrain chunk at the specified coordinates
+    // Generate a terrain chunk at the specified coordinates, all at once.
     generateChunk(chunkX, chunkZ) {
+        if (this.chunkMap.has(`${chunkX},${chunkZ}`)) return;
+        for (const step of this.chunkSteps(chunkX, chunkZ)) step();
+    }
+
+    // The same work as a list of steps, so it can be spread over frames: the
+    // ground, what grows on it, the grass, and anything to find there. The
+    // chunk is on the map from the first step and marked `pending` until the
+    // last, and is safe to unload or repaint at any point between.
+    chunkSteps(chunkX, chunkZ) {
         const key = `${chunkX},${chunkZ}`;
+        const chunk = {x: chunkX, z: chunkZ, mesh: null, objects: [], water: [], groundCover: null, pending: true};
+        return [
+            () => { chunk.mesh = this.buildGround(chunkX, chunkZ); chunk.mesh.homeChunk = chunk; this.chunkMap.set(key, chunk); },
+            () => {
+                // Populate with trees and rocks
+                const before = this.game.inventorySystem.harvestableObjects.length;
+                const waterBefore = this.waterMeshes.length;
+                this.populateChunk(chunkX, chunkZ);
+                chunk.objects = this.game.inventorySystem.harvestableObjects.slice(before);
+                chunk.water = this.waterMeshes.slice(waterBefore);
+                for (const obj of chunk.objects) obj.mesh.homeChunk = chunk;
+            },
+            () => { chunk.groundCover = this.createGroundCover(chunkX, chunkZ); if (chunk.groundCover) chunk.groundCover.homeChunk = chunk; },
+            () => {
+                if (this.game.explorationSystem?.terrain) this.game.explorationSystem.populateChunk(chunkX, chunkZ, chunk);
+                delete chunk.pending;
+            }
+        ];
+    }
 
-        // Skip if this chunk already exists
-        if (this.chunkMap.has(key)) {
-            return;
-        }
-
+    // The ground of one chunk: shaped, coloured and solid.
+    buildGround(chunkX, chunkZ) {
         // Create a simple ground mesh for this chunk
         const ground = BABYLON.MeshBuilder.CreateGround(
             `terrain_${chunkX}_${chunkZ}`,
@@ -174,20 +286,9 @@ export class TerrainSystem {
         // Add collision detection
         ground.checkCollisions = true;
         ground.receiveShadows = true;
-
-        // Store in chunk map
-        this.chunkMap.set(key, { mesh: ground });
-
-        // Populate with trees and rocks
-        const before = this.game.inventorySystem.harvestableObjects.length;
-        const waterBefore = this.waterMeshes.length;
-        this.populateChunk(chunkX, chunkZ);
-        const chunk = this.chunkMap.get(key);
-        chunk.x = chunkX; chunk.z = chunkZ;
-        chunk.objects = this.game.inventorySystem.harvestableObjects.slice(before);
-        chunk.water = this.waterMeshes.slice(waterBefore);
-        chunk.groundCover = this.createGroundCover(chunkX, chunkZ);
-        if (this.game.explorationSystem?.terrain) this.game.explorationSystem.populateChunk(chunkX, chunkZ, chunk);
+        // The ground does not move either.
+        ground.freezeWorldMatrix();
+        return ground;
     }
 
     // Apply height modifications to the terrain using our height function
@@ -196,7 +297,7 @@ export class TerrainSystem {
         const positions = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind);
         const indices = mesh.getIndices();
         const normals = mesh.getVerticesData(BABYLON.VertexBuffer.NormalKind);
-        const vertexColors = [];
+        const vertexColors = new Float32Array(positions.length / 3 * 4);
 
         if (!positions) {
             console.error('No position data found for mesh');
@@ -212,7 +313,8 @@ export class TerrainSystem {
             // Set the height based on our height function
             const height = this.getPerlinHeight(x, z);
             positions[i + 1] = height;
-            vertexColors.push(...this.vertexColor(x, z, height), 1);
+            const colour = this.vertexColor(x, z, height), at = i / 3 * 4;
+            vertexColors[at] = colour[0]; vertexColors[at + 1] = colour[1]; vertexColors[at + 2] = colour[2]; vertexColors[at + 3] = 1;
         }
 
         // Update the mesh with the new heights
@@ -333,31 +435,34 @@ export class TerrainSystem {
         }
     }
 
+    // Remove one chunk, its props, water and grass, and anything found there.
+    unloadChunk(key, chunk = this.chunkMap.get(key)) {
+        if (!chunk) return false;
+        this.game.explorationSystem?.disposeChunk(chunk);
+        const gone = new Set(chunk.objects);
+        for (const obj of gone) {
+            obj.mesh.dispose(false, true);
+            for (const mesh of obj.relatedMeshes || []) mesh.dispose(false, true);
+        }
+        const inventory = this.game.inventorySystem;
+        if (gone.size) inventory.harvestableObjects = inventory.harvestableObjects.filter(obj => !gone.has(obj));
+        const water = new Set(chunk.water);
+        for (const mesh of water) mesh.dispose(false, false);
+        if (water.size) this.waterMeshes = this.waterMeshes.filter(mesh => !water.has(mesh));
+        chunk.groundCover?.dispose(false, false);
+        chunk.mesh?.dispose(false, false);
+        this.chunkMap.delete(key);
+        return true;
+    }
+
     // Update chunks as player moves
     updateChunks() {
-        // Remove chunks that are too far away
-        for (const [key, chunk] of this.chunkMap.entries()) {
+        // Chunks that are now too far away are let go one a frame, not all at
+        // once (see processChunkQueue). Nothing is lost by their lingering.
+        this.unloading = this.unloading || [];
+        for (const key of this.chunkMap.keys()) {
             const [chunkX, chunkZ] = key.split(',').map(Number);
-
-            const distance = Math.max(
-                Math.abs(chunkX - this.currentChunkX),
-                Math.abs(chunkZ - this.currentChunkZ)
-            );
-
-            if (distance > this.renderDistance) {
-                // Remove this chunk and its discoverable site geometry.
-                this.game.explorationSystem?.disposeChunk(chunk);
-                for (const obj of chunk.objects) {
-                    obj.mesh.dispose(false, true);
-                    for (const mesh of obj.relatedMeshes || []) mesh.dispose(false, true);
-                }
-                this.game.inventorySystem.harvestableObjects = this.game.inventorySystem.harvestableObjects.filter(obj => !chunk.objects.includes(obj));
-                for (const water of chunk.water) water.dispose(false, false);
-                chunk.groundCover?.dispose(false, false);
-                this.waterMeshes = this.waterMeshes.filter(mesh => !chunk.water.includes(mesh));
-                chunk.mesh.dispose(false, false);
-                this.chunkMap.delete(key);
-            }
+            if (this.beyond(chunkX, chunkZ) && !this.unloading.includes(key)) this.unloading.push(key);
         }
 
         // Generate new chunks that are now in range
@@ -499,9 +604,7 @@ export class TerrainSystem {
         const mesh = this.models().spawn(type, seed);
         mesh.position.set(x, y, z);
         mesh.rotation.y = (seed % 360) * Math.PI / 180;
-        // Settle the transform now: until its first render a new mesh would
-        // otherwise still sit at the world origin for picking.
-        mesh.computeWorldMatrix(true);
+        settle(mesh);
         this.game.inventorySystem.harvestableObjects.push({mesh, type, resourceId});
     }
 
@@ -527,9 +630,7 @@ export class TerrainSystem {
         const mesh = this.models().spawn(model || (Math.abs(seed % 4) === 0 ? 'oak' : 'pine'), seed);
         mesh.position.set(x, y, z);
         mesh.rotation.y = (seed % 360) * Math.PI / 180;
-        // Settle the transform now: until its first render a new mesh would
-        // otherwise still sit at the world origin for picking.
-        mesh.computeWorldMatrix(true);
+        settle(mesh);
         if ((seed & 3) === 0) this.game.registerModelShadow(mesh);
         this.game.inventorySystem.harvestableObjects.push({ mesh, type: 'tree', resourceId });
     }
@@ -540,9 +641,7 @@ export class TerrainSystem {
         const mesh = this.models().spawn('rock', seed);
         mesh.position.set(x, y, z);
         mesh.rotation.y = (seed % 360) * Math.PI / 180;
-        // Settle the transform now: until its first render a new mesh would
-        // otherwise still sit at the world origin for picking.
-        mesh.computeWorldMatrix(true);
+        settle(mesh);
         this.game.inventorySystem.harvestableObjects.push({ mesh, type: 'rock', resourceId });
     }
     // Forget nodes whose regrowth time has passed. Returns the ids that grew back.
@@ -569,12 +668,14 @@ export class TerrainSystem {
         let restored = 0;
         for (const [key, ids] of byChunk) {
             const chunk = this.chunkMap.get(key);
-            if (!chunk) continue;
+            // A chunk still being built will plant these itself.
+            if (!chunk || (chunk.pending && !chunk.objects.length)) continue;
             const [chunkX, chunkZ] = key.split(',').map(Number);
             const harvestables = this.game.inventorySystem.harvestableObjects;
             const before = harvestables.length;
             this.populateChunk(chunkX, chunkZ, ids);
             const added = harvestables.slice(before);
+            for (const obj of added) obj.mesh.homeChunk = chunk;
             chunk.objects = (chunk.objects || []).concat(added);
             restored += added.length;
         }
