@@ -13,7 +13,7 @@ A free 3D survival game that runs in the browser, built with Babylon.js. You
 wake in a meadow with nothing. Gather, craft and build a camp, explore four
 procedural regions full of places to find, from watchtowers and waystones to
 traders and wrecks, hunt three legends, and delve generated dungeons for gear graded from Common to
-Legendary. It plays with a keyboard and mouse or on a
+Legendary. It plays with a keyboard and mouse, a controller or a
 touch screen, and installs as an app.
 
 > **Play it now:** [on itch.io](https://cptnope.itch.io/survival-game-web-demo)
@@ -154,6 +154,7 @@ you the expedition's numbers, then lets you carry on.
 | **Pack nights** | On the last night of every season a pack hunts you at midnight. Break it for gear, outlast it until dawn, or lose it |
 | **Seasons** | Spring, summer, autumn and winter, three days each. The land changes colour, the weather and the cold change with it, and each season gives or takes something |
 | **World feel** | A day and night sky, rain, storms and snow, swimmable lakes, and sound made in code |
+| **Controller** | Plug in an Xbox, PlayStation or Switch pad and play: sticks to move and look, a button for everything, menus steered with the D-pad, and hints in that pad's own button names |
 | **Any screen** | An interface that scales from a small phone to a 4K monitor, touch controls built round two thumbs, and a Graphics setting with an automatic mode that remembers what your device needed |
 | **Offline** | Installs as an app and plays offline once it has loaded online at least once. Saves live in your browser |
 
@@ -443,6 +444,42 @@ HIT is the large button in the corner under your right thumb, with JUMP
 beside it. The thumb holding HIT or BOW also aims: drag from the button and
 the view turns. The menu's look speed applies to touch as well as the mouse.
 
+### Controller
+
+Plug in or pair a controller and press any button: the game takes its input
+from it, and every hint, the edge buttons and the list of controls in the
+menu switch to that pad's names. Press a key, click or touch the screen and
+they switch back. The names below are an Xbox pad's; PlayStation and Switch
+pads show their own.
+
+| Button | Action |
+| --- | --- |
+| **Left stick** | Move. Half a push is half the pace |
+| **Right stick** | Look around. A small tilt turns slowly, for aiming |
+| **RT** (hold) | Gather or attack; cast a fishing line; confirm a build |
+| **LT** | Hold to draw the bow, let go to loose |
+| **A** | Jump; double tap to fly, hold to rise |
+| **B** | Dodge |
+| **X** | Drink, sleep, open chests, plant, take doors and stairs; climb a watchtower, wake a waystone, use a haven |
+| **Y** | Quick heal |
+| **RB** | Heavy sweep; cancels building |
+| **LB** | Descend while flying, or dive in deep water |
+| **L3** (click the left stick) | Sprint on or off; stopping ends it |
+| **R3** (click the right stick) | Change view |
+| **D-pad up** / **down** | Torch / dog: stay or follow |
+| **D-pad left** / **right** | Turn a build preview; zoom the outside views |
+| **Menu** | Pause |
+| **View** | Map |
+
+In a menu the D-pad or left stick moves a highlight, **A** chooses, **B** goes
+back, **LB** and **RB** step through the sections, left and right move a
+slider, and the right stick scrolls. Crafting and building have no button of
+their own: press **Menu**, then **RB**. On a phone with a controller attached
+the on-screen stick and buttons step aside until the screen is touched.
+
+Browsers hide a controller from a page until a button on it is pressed, and
+some will not start sound until the first click, key or tap.
+
 **V** steps through the three camera views in order:
 
 ```mermaid
@@ -463,13 +500,13 @@ stateDiagram-v2
 | --- | --- |
 | **Engine** | [Babylon.js](https://www.babylonjs.com/), loaded from its CDN. Tests run against `babylonjs` 9.32.0 from npm |
 | **Language** | Plain JavaScript as ES modules, with HTML and CSS. No framework and no build step |
-| **Size** | About 13,300 lines of JavaScript in 66 modules |
+| **Size** | About 13,800 lines of JavaScript in 68 modules |
 | **Models** | Every tree, rock, creature and the explorer is low-poly geometry built in code. There are no model or texture downloads |
 | **Sound** | Synthesised in the browser with the Web Audio API |
 | **Saves** | `localStorage`, under `the-wilds-save-v1` and `the-wilds-settings-v1` |
 | **Offline** | A service worker caches the game's own files and the engine |
 | **Hosting** | GitHub Pages from `main`, and a zip of the same files on itch.io |
-| **Checks** | 284 unit tests on Node's test runner, plus a startup check in real desktop and mobile Chrome, run by GitHub Actions |
+| **Checks** | 346 unit tests on Node's test runner, plus a startup check in real desktop and mobile Chrome, run by GitHub Actions |
 
 ### How the code is arranged
 
@@ -500,6 +537,7 @@ flowchart TD
         subgraph player["Player"]
             playersys["Player<br/>movement, jumping, swimming"]
             touch["Touch controls"]
+            pad["Controller"]
             view["Views and avatar"]
         end
 
@@ -546,7 +584,8 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    frame([Browser frame]) --> chunks[Let go of one distant chunk, then build a few milliseconds of queued terrain]
+    frame([Browser frame]) --> pad[Read the controller, in the world or in a menu]
+    pad --> chunks[Let go of one distant chunk, then build a few milliseconds of queued terrain]
     chunks --> slow[Every 0.65 s: buildings and fires]
     slow --> paused{Paused?}
     paused -->|Yes| eighth[Draw one frame in eight]
@@ -578,10 +617,10 @@ sprint 9.5) for keyboard and touch alike.
 | --- | --- |
 | `index.html`, `styles.css` | The page, the HUD and menu markup, and the whole interface stylesheet |
 | `js/main.js`, `js/game.js` | Start-up and the `SurvivalGame` class that owns every system |
-| `js/components/` | The systems: terrain, player, touch, view, survival, inventory, building, combat, archery, animals, creatures, dungeon, regions, legends, points of interest, companion, homestead, storage, gear, perks, buffs, progression, weather, sky, audio, effects, quality, save and the interface |
-| `js/*.js` | Rule modules with no scene in them: `movement`, `gear`, `dungeon`, `regions`, `creatures`, `perks`, `legends`, `pois`, `bounties`, `raids`, `seasons`, `avatar`, `archery`, `companion`, `homestead`, `storage`, `map`, `view`, `quality`, `resources`, `settings` |
+| `js/components/` | The systems: terrain, player, touch, gamepad, view, survival, inventory, building, combat, archery, animals, creatures, dungeon, regions, legends, points of interest, companion, homestead, storage, gear, perks, buffs, progression, weather, sky, audio, effects, quality, save and the interface |
+| `js/*.js` | Rule modules with no scene in them: `movement`, `gear`, `dungeon`, `regions`, `creatures`, `perks`, `legends`, `pois`, `bounties`, `raids`, `seasons`, `avatar`, `archery`, `companion`, `homestead`, `storage`, `map`, `view`, `quality`, `solids`, `gamepad`, `resources`, `settings` |
 | `js/models/` | Models built in code: `wilderness`, `creatures`, `avatar`, `pois`, and the instance `pool` |
-| `tests/` | 17 test files, one per area of the game |
+| `tests/` | 18 test files, one per area of the game |
 | `scripts/browser-smoke.mjs` | Starts the game in real Chrome, desktop and emulated phone, and checks it reaches play |
 | `sw.js`, `manifest.json`, `icons/` | The service worker, the app manifest and the install icons |
 | `models.html`, `resources.html` | The model workshop and the resource field guide |
@@ -610,7 +649,7 @@ npm ci
 npm test
 ```
 
-`npm test` runs 284 unit tests on Node's built-in test runner. They cover the
+`npm test` runs 346 unit tests on Node's built-in test runner. They cover the
 rule modules directly and drive the systems on Babylon's `NullEngine`, which
 needs no browser or graphics card.
 
@@ -645,10 +684,12 @@ timeline
                      : v0.15.0 An ending
     9 December 2026 : v0.16.0 Smoother on phones
                     : v0.16.1 No more pausing at random on a phone
+    10 December 2026 : v0.17.0 Controller support
 ```
 
 | Version | Date | What it brought | Pull requests |
 | --- | --- | --- | --- |
+| **v0.17.0** | 10 Dec 2026 | Controller support: Xbox, PlayStation and Switch pads, with menus steered by the D-pad and hints in the pad's own button names | 38 |
 | **v0.16.1** | 9 Dec 2026 | The game no longer pauses when a phone's window loses focus, which on itch.io happened at a touch on the page around it | 37 |
 | **v0.16.0** | 9 Dec 2026 | Smoother on phones: steadier frames on every device, trunks you can walk round, and touch controls built for two thumbs | 36 |
 | **v0.15.0** | 22 Nov 2026 | An ending: the First Wolf leads the pack night after the three legends fall, and breaking it finishes the story | 33 |
@@ -2146,6 +2187,98 @@ larger numbers there.
   itch.io, on a touch screen: before, one touch on the host page paused it
   and dropped the stick; after, play carries on, and hiding the page still
   pauses.
+
+### Controller support: play with a pad
+
+The game could be played with a keyboard and mouse or on a touch screen. Now
+it can be played with a controller as well, from the title screen to the
+ending, without touching anything else.
+
+#### In the world
+
+- **Sticks.** The left stick walks, at any pace from a creep to full speed.
+  The right stick looks, on a curve: a small tilt turns slowly enough to aim
+  a bow, a full one turns half a circle in about a second. Both have a round
+  dead zone, so a worn stick that rests slightly off centre does nothing and
+  a diagonal is no faster than straight ahead. The menu's look speed applies.
+- **Buttons.** RT gathers, attacks, places and casts, and is held like the
+  mouse button. LT draws the bow and looses on release. A jumps (twice to
+  fly, held to rise), B dodges, X uses whatever is in front of you, Y heals.
+  RB is the heavy sweep and cancels a building. LB descends or dives. A
+  click of the left stick sprints until you stop; a click of the right
+  changes the view. The D-pad has the torch, the dog, and left and right to
+  turn a building or zoom the outside cameras.
+- **Triggers that report how far they are pulled** count once they pass 40%.
+- **A thump when you are hurt,** on pads and browsers that can rumble.
+
+#### In the menus
+
+- The D-pad or the left stick moves a highlight to the nearest thing in that
+  direction. Something directly in line wins over something closer but off
+  to the side, and from a wide button the one most nearly opposite is chosen.
+  Holding a direction steps once, pauses, then repeats.
+- A chooses, B goes back, Menu closes. LB and RB step through Paused, Craft,
+  Build, Gear, Perks and Map, and wrap round. View opens the map.
+- On a slider, left and right move the slider. The right stick scrolls.
+- There is always a highlight. A panel that redraws itself after a choice
+  (crafting, moving things into a chest) puts it back where it was, or on
+  the nearest thing that can still be chosen. A panel opened afresh starts
+  on its main button or its first line.
+
+#### The words on screen
+
+- Hints, pop-up messages, field notes, recipe notes, the build
+  instructions, the empty-pack line, the keys on the edge buttons and the
+  list of controls in the menu are all reworded for the pad while it is in use: "Hold RT to chop wood",
+  "Press X to open the chest".
+- The pad is recognised by its name, so a DualSense reads Cross, Circle, L2
+  and Options, and a Switch pad has its swapped letters and ZL and ZR. Any
+  other pad gets the Xbox names.
+- The pad takes over when a button goes down or a stick leaves rest, and
+  hands back at the next key, click or touch. Handing back lets go of
+  anything the pad was holding. A stick still held does not snatch the game
+  back, and a pad lying on the desk does nothing at all.
+- On a phone with a controller attached, the on-screen stick and buttons
+  hide until the screen is touched.
+
+#### Under the hood
+
+- `js/gamepad.js` holds the rules with no page in them: the layout, the
+  stick and trigger readings, button names by pad family, the rewording, and
+  the geometry of moving a highlight. `js/components/gamepad.js` reads the
+  pad once a frame, before anything else, paused or not.
+- Leaving a menu with the pad does not ask the browser to capture the mouse,
+  which it would refuse without a click.
+- Service worker cache `survival-game-v33-controller`.
+
+#### Checked
+
+- 346 unit tests pass, 62 of them new. They cover the readings, the names,
+  every rewording (checked against every keyboard phrase the game's hints
+  use), the highlight geometry, each button's job, taking over and handing
+  back, and the menus, driven through a stand-in pad and page.
+- 143 deliberate bugs were put into the new code. 137 are caught by a
+  test and two change nothing a player or a test could see. The first run
+  missed nine more: five tests were tightened, and the other four were in
+  lines that turned out to do nothing, which were removed.
+- Played in a headless browser with a stand-in pad the page could read:
+  started from the title with A, walked, sprinted, looked, felled a tree
+  with RT held, jumped, lit the torch, changed view, crafted a spear, moved
+  the sound slider, placed a campfire and a chest (turned with the D-pad),
+  cancelled a building with RB and with Menu, loosed an arrow with LT,
+  opened the chest with X and moved wood into it, opened the map, and
+  handed back to the keyboard. The same on a phone-sized touch screen with
+  a pad named as a DualSense.
+- **Not verified here: a real controller.** Everything above used a
+  stand-in that reports what a standard pad reports. How the sticks feel,
+  whether the look speed and dead zone suit real hands, and whether rumble
+  fires have not been tried.
+- Pads the browser does not give a standard layout (some older or unusual
+  ones) are used only if they have two sticks and twelve buttons, and their
+  buttons may not be where the list says.
+- Browsers hide a pad until a button on it is pressed, and some will not
+  start sound from a pad alone: the first click, key or tap starts it.
+- Buttons cannot be remapped, and the look axes cannot be inverted.
 
 ---
 

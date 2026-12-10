@@ -54,6 +54,10 @@ button{font:600 .8125rem/1 'DM Sans',system-ui,sans-serif;color:var(--ink);curso
 button:hover{border-color:var(--accent)}
 button:active{transform:scale(.97)}
 button:focus-visible,[role=button]:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* With a controller the highlight is the cursor: always drawn, and plain to see. */
+body.gamepad .modal :focus{outline:3px solid var(--accent);outline-offset:2px;box-shadow:0 0 0 6px rgb(197 221 138 / .22)}
+/* A controller on a phone takes over from the on-screen stick and buttons until the screen is touched again. */
+body.gamepad #touch-controls{display:none!important}
 button:disabled{opacity:.5;cursor:default}
 button:disabled:active{transform:none}
 .primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}

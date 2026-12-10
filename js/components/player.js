@@ -387,6 +387,8 @@ export class PlayerSystem {
         }
         this.health -= amount;
         this.lastDamageCause = cause;
+        // A blow is felt in the hands, where the controller can do it.
+        if (amount >= 3) this.game.gamepad?.rumble?.(Math.min(1, .25 + amount / 30), 160);
 
         // Sudden blows land at once; gradual harm pulses every few points.
         if (amount >= 3) this.game.effects?.hurt?.(amount);

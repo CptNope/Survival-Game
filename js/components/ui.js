@@ -1,4 +1,5 @@
 import { ITEMS, RESOURCES, RECIPES, RECIPE_GROUPS, recipeDescription, hitsNeeded, itemAmount } from '../resources.js';
+import { padControls, padHint, padShortcuts } from '../gamepad.js';
 import { MAP_SPAN, MAP_CELLS, mapColors, mapCells, toSheet, onSheet } from '../map.js';
 import { LEGEND_LIST } from '../legends.js';
 import { REGIONS } from '../regions.js';
@@ -190,7 +191,7 @@ export class UISystem {
         };
         this.$('recipes').innerHTML = Object.entries(RECIPE_GROUPS).map(([group, label]) =>
             `<h3>${label}</h3>` + Object.entries(RECIPES).filter(([, recipe]) => recipe.group === group).map(([id, recipe]) =>
-                `<button class="recipe" data-recipe="${id}"><strong>${recipe.name}</strong><span>${recipeDescription(recipe)}${recipe.note ? ' · ' + recipe.note : ''}</span><b>${recipe.heal || recipe.hunger ? 'Use +' : 'Craft +'}</b></button>`).join('')).join('');
+                `<button class="recipe" data-recipe="${id}"><strong>${recipe.name}</strong><span>${this.recipeLine(recipe)}</span><b>${recipe.heal || recipe.hunger ? 'Use +' : 'Craft +'}</b></button>`).join('')).join('');
         this.$('recipes').querySelectorAll('button').forEach(button => button.onclick = () => {
             if (!game.inventorySystem.craft(button.dataset.recipe)) game.audio?.play('deny');
         });
@@ -233,7 +234,9 @@ export class UISystem {
         const canvas = this.game.engine.getRenderingCanvas();
         if (!canvas.hasAttribute('tabindex')) canvas.setAttribute('tabindex', '0');
         canvas.focus({preventScroll: true});
-        if (!this.game.touchControls?.enabled)
+        // (A controller needs no captured mouse, and a button on one does not
+        // count as the click the browser wants before it will capture it.)
+        if (!this.game.touchControls?.enabled && !this.game.gamepad?.active)
             canvas.requestPointerLock?.()?.catch?.(() => {});
     }
     toggleMenu() { this.panel === 'menu' ? this.closePanel() : this.openPanel('menu'); }
@@ -297,7 +300,10 @@ export class UISystem {
         this.$('new-game').textContent = 'Start a new expedition';
         if (menu) {
             const rows = list => '<dl class="key-list">' + list.map(([keys, action]) => `<div><dt>${keys.split(' ').map(key => `<kbd>${key}</kbd>`).join('')}</dt><dd>${action}</dd></div>`).join('') + '</dl>';
-            this.$('controls').innerHTML = this.game.touchControls?.enabled
+            // (A controller's names are whole: "Left stick" is one thing, not two keys.)
+            const whole = list => '<dl class="key-list">' + list.map(([name, action]) => `<div><dt><kbd>${name}</kbd></dt><dd>${action}</dd></div>`).join('') + '</dl>';
+            this.$('controls').innerHTML = this.game.gamepad?.active ? whole(padControls(this.game.gamepad.names))
+                : this.game.touchControls?.enabled
                 ? rows([['Stick', 'Move. It starts under your thumb anywhere in the lower left'], ['Drag', 'Look around, from open view or from a button you are holding; pinch to zoom the outside views'], ['HIT', 'Hold to gather or attack; tap to cast a line'], ['USE', 'Drink, sleep, open chests, plant, use places, take doors and stairs'], ['JUMP', 'Jump; double tap to fly'], ['RUN', 'Tap to sprint; tap again, or stop, to walk'], ['DODGE', 'A short dash that blows miss'], ['HEAL', 'Use your best remedy'], ['BOW', 'Hold to draw, let go to loose'], ['TORCH', 'Light or put away the torch'], ['SKILL', 'Heavy sweep; cancels building'], ['DOWN', 'Descend while flying, or dive'], ['View', 'First-person, third-person or overhead'], ['Compass', 'Tap for the map']])
                 : rows([['W A S D', 'Move'], ['Shift', 'Sprint'], ['Click', 'Hold to gather or attack; cast a line'], ['Right-click', 'Heavy sweep; cancels building'], ['E', 'Drink, sleep, open chests, plant, use places, take doors and stairs'], ['Space', 'Jump; double tap to fly'], ['Ctrl', 'Descend or dive'], ['Q', 'Dodge'], ['H', 'Quick heal'], ['R', 'Hold to draw the bow; rotates a build preview'], ['F', 'Torch'], ['V', 'Change view; mouse wheel zooms'], ['T', 'Dog: stay or follow'], ['C B G', 'Craft, Build, Gear'], ['K N', 'Perks, Map'], ['M P', 'Mute, Save'], ['Esc', 'Pause']]);
             const progression = this.game.progression;
@@ -318,7 +324,7 @@ export class UISystem {
         this.$('modal').dataset.panel = this.panel || '';
         // Controls are open on a first visit and folded away after that.
         this.$('controls-wrap').hidden = !menu || this.ending;
-        if (menu) this.$('controls-wrap').open = title || !this.game.touchControls?.enabled;
+        if (menu) this.$('controls-wrap').open = title || !this.game.touchControls?.enabled || Boolean(this.game.gamepad?.active);
         this.$('panel-copy').textContent = trade
             ? (poiById(this.tradeId)?.kind === 'trader'
                 ? 'A job on the notice board, and what the trader will swap today. Each line can be had twice, and there is one piece of gear. The stall changes every morning.'
@@ -332,7 +338,9 @@ export class UISystem {
             : gear
             ? 'Gear is graded by the bonuses it rolled, from Common to Legendary. You keep it when you fall.'
             : build
-            ? (this.game.touchControls?.enabled
+            ? (this.game.gamepad?.active
+                ? `Choose a structure, then aim where it should stand. ${this.game.gamepad.names.RT} places it, the D-pad turns it and ${this.game.gamepad.names.RB} cancels.`
+                : this.game.touchControls?.enabled
                 ? 'Choose a structure, then aim where it should stand. HIT places it and SKILL cancels.'
                 : 'Choose a structure, then aim where it should stand. Click to place it, R to rotate, Esc to cancel.')
             : craft ? 'Better tools gather faster. Food and dressings work straight from your pack.'
@@ -599,7 +607,7 @@ export class UISystem {
         const carried = Object.entries(inv).filter(([, count]) => count > 0);
         this.$('inventory').innerHTML = carried.length
             ? carried.map(([name, count]) => `<div><small>${ITEMS[name]}</small><strong>${count}</strong></div>`).join('')
-            : '<p class="empty-pack">Your pack is empty · Hold click on trees, rocks and plants to gather</p>';
+            : `<p class="empty-pack">${this.worded('Your pack is empty · Hold click on trees, rocks and plants to gather')}</p>`;
         this.updateObjectiveUI();
         this.$('recipes').querySelectorAll('button').forEach(button => {
             const reason = this.game.inventorySystem.blockedReason(button.dataset.recipe);
@@ -611,6 +619,32 @@ export class UISystem {
         });
         this.updateExperienceUI();
     }
+    // Words written for the keyboard, put in a controller's terms while one is in use.
+    worded(text) {
+        const pad = this.game.gamepad;
+        return pad?.active ? padHint(text, pad.names) : text;
+    }
+    // What a recipe costs and makes, with its note in the words of whatever is being played with.
+    recipeLine(recipe) {
+        return recipeDescription(recipe) + (recipe.note ? ' · ' + this.worded(recipe.note) : '');
+    }
+    // The keys shown on the buttons round the edge of the screen: a
+    // controller's own button where it has one, and nothing where it has not.
+    // The recipes are drawn once, so their notes are reworded here as well.
+    labelShortcuts() {
+        this.$('recipes')?.querySelectorAll?.('button[data-recipe]').forEach(button => {
+            const recipe = RECIPES[button.dataset.recipe], line = button.querySelector('span');
+            if (recipe?.note && line) line.textContent = this.recipeLine(recipe);
+        });
+        const pad = this.game.gamepad, names = pad?.active ? padShortcuts(pad.names) : null;
+        for (const id of ['view-button', 'menu-button', 'craft-button', 'building-button', 'gear-button', 'map-button']) {
+            const key = this.$(id)?.querySelector?.('kbd');
+            if (!key) continue;
+            key.dataset.key ??= key.textContent;
+            key.textContent = names ? names[id] || '' : key.dataset.key;
+            key.hidden = Boolean(names) && !names[id];
+        }
+    }
     updateObjectiveUI() {
         const progression = this.game.progression;
         if (!progression || !this.game.buildSystem) return;
@@ -618,9 +652,9 @@ export class UISystem {
         const number = String(Math.min(progression.completed.size + 1, 99)).padStart(2, '0');
         this.$('objective-kicker').textContent = quest ? `FIELD NOTES / ${number}` : 'FIELD NOTES / COMPLETE';
         this.$('objective-title').textContent = quest ? quest.title : 'The wilds are yours';
-        this.$('objective-text').textContent = quest ? quest.text
+        this.$('objective-text').textContent = quest ? this.worded(quest.text)
             : 'Every note is written. Keep exploring: the trails and landmarks go on without end.';
-        this.$('objective-progress').textContent = quest ? `${quest.progress(this.game)} · +${quest.xp} XP`
+        this.$('objective-progress').textContent = quest ? `${this.worded(quest.progress(this.game))} · +${quest.xp} XP`
             : `Day ${this.game.dayCount} · ${this.game.explorationSystem.discovered.size} landmarks found`;
     }
     updateExperienceUI() {
@@ -682,7 +716,8 @@ export class UISystem {
         this.setText('oxygen-value', `${Math.ceil(oxygen)}%`);
     }
     showNotification(message) {
-        this.$('toast').textContent = message;
+        // (A message that names a key names the controller's button instead while one is in use.)
+        this.$('toast').textContent = this.worded(message);
         this.$('toast').classList.add('visible');
         clearTimeout(this.toastTimer);
         this.toastTimer = setTimeout(() => this.$('toast').classList.remove('visible'), 2600);
@@ -808,7 +843,9 @@ export class UISystem {
         const facing = compass(p.camera.rotation.y);
         if (this.$('compass-facing').textContent !== facing) this.$('compass-facing').textContent = facing;
         let hint = this.targetHint(p);
-        if (this.game.touchControls?.enabled) hint = hint
+        // Hints are worded for whatever the player is holding.
+        if (this.game.gamepad?.active) hint = padHint(hint, this.game.gamepad.names);
+        else if (this.game.touchControls?.enabled) hint = hint
             .replace('Hold click', 'Hold HIT').replace('Click to place', 'HIT to place')
             .replace('Press E', 'Tap USE').replace('Press F', 'Tap TORCH')
             .replace('Click to cast', 'Tap HIT to cast').replace('Click now', 'Tap HIT now').replace('Click to reel', 'HIT to reel')

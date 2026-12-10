@@ -7,6 +7,34 @@ covers every version: up to v0.11.0 each has a post of its own, and from
 v0.12.0 on a post may cover several, under the newest one's number.
 The README has the full notes for every update.
 
+## v0.17.0 (2026-12-10)
+
+### Added
+- **Controller support.** Plug in or pair an Xbox, PlayStation or Switch pad
+  and press a button. The left stick moves and the right stick looks. RT
+  gathers, attacks, places and casts; LT draws the bow; A jumps, B dodges, X
+  uses, Y heals; RB is the heavy sweep and LB descends or dives. Click the
+  left stick to sprint and the right to change view. The D-pad has the
+  torch, the dog, and turning a build preview or zooming the camera.
+- **Menus without a mouse.** The D-pad or left stick moves a highlight, A
+  chooses, B goes back, LB and RB step through the sections, left and right
+  move a slider and the right stick scrolls. The highlight is kept through
+  crafting and chest transfers.
+- **Hints in the pad's own words.** While a controller is in use, every
+  hint, the field notes, the edge buttons and the menu's list of controls
+  name its buttons: Cross and R2 on a PlayStation pad, the swapped letters
+  on a Switch pad. A key, a click or a touch switches them back.
+- **Rumble** when you are hurt, on pads and browsers that support it.
+
+### Changed
+- On a phone with a controller attached, the on-screen stick and buttons
+  hide until the screen is touched.
+
+### Not yet
+- No real controller has been used to test this, only a stand-in that
+  reports what a standard pad reports. Buttons cannot be remapped and the
+  look axes cannot be inverted.
+
 ## v0.16.1 (2026-12-09)
 
 ### Fixed
