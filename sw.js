@@ -1,6 +1,6 @@
 // Versioned PWA cache. Core game assets are required; remote Babylon is
 // optional at install time but cached when available to support offline play.
-const CACHE_NAME = 'survival-game-v32-no-blur-pause';
+const CACHE_NAME = 'survival-game-v33-controller';
 const ASSETS = [
   './',
   './index.html',
@@ -71,6 +71,8 @@ const ASSETS = [
   './js/models/pool.js',
   './js/models/herd.js',
   './js/solids.js',
+  './js/gamepad.js',
+  './js/components/gamepad.js',
   './js/components/quality.js',
   './icons/icon-192x192.png',
   './icons/icon-512x512.png'

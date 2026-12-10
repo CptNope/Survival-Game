@@ -11,6 +11,7 @@ import { BuildingSystem } from './components/building.js';
 import { SaveSystem } from './components/save.js';
 import { WeatherSystem } from './components/weather.js';
 import { TouchControls } from './components/touch.js';
+import { GamepadControls } from './components/gamepad.js';
 import { SkySystem } from './components/sky.js';
 import { AudioSystem } from './components/audio.js';
 import { EffectsSystem } from './components/effects.js';
@@ -184,6 +185,7 @@ export class SurvivalGame {
             // Add keyboard controls
             this.setupControls();
             this.touchControls = new TouchControls(this);
+            this.gamepad = new GamepadControls(this);
             this.uiSystem.renderPanel(); // Now that the input method is known.
 
             // Game loop
@@ -485,6 +487,8 @@ export class SurvivalGame {
         this._buildingStreamAccumulator = 0;
         this.engine.runRenderLoop(() => {
             this.frame = (this.frame || 0) + 1;
+            // A controller is read every frame, in the world and in menus alike.
+            this.gamepad?.update(this.engine.getDeltaTime() / 1000);
             this.terrainSystem.processChunkQueue();
             this._buildingStreamAccumulator += Math.min(.05,this.engine.getDeltaTime()/1000);
             if (this._buildingStreamAccumulator > .65) {
