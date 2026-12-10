@@ -18,10 +18,22 @@ const REWARDS = {
     circle: {herbs: 3, ironOre: 1}
 };
 
+// A cell's landmark never changes, and colouring one chunk of ground asks for
+// it four thousand times, so each answer is worked out once and kept.
+const LANDMARKS = new Map();
 export function landmarkForCell(cx, cz) {
     // The hand-placed starter sites are the teaching route; leave the center
     // grid clear of unrelated procedural settlements.
     if (Math.abs(cx) + Math.abs(cz) <= 1) return null;
+    const key = cx + ',' + cz;
+    if (LANDMARKS.has(key)) return LANDMARKS.get(key);
+    if (LANDMARKS.size > 4096) LANDMARKS.clear();
+    const site = findLandmark(cx, cz);
+    LANDMARKS.set(key, site);
+    return site;
+}
+
+function findLandmark(cx, cz) {
     const seed = (Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663) ^ 0x739b) | 0;
     const random = seededRandom(seed);
     const type = SITE_TYPES[Math.floor(random() * SITE_TYPES.length)];
@@ -40,11 +52,11 @@ export function landmarkForCell(cx, cz) {
         z = cz * SITE_SPACING + 14 + random() * 68;
     }
     if (!foundDry) return null;
-    return {
+    return Object.freeze({
         id: 'site:' + cx + ':' + cz, type,
         name: {camp: 'Trail Camp', ruin: 'Forgotten Ruins', shelter: 'Hunter Hide', circle: 'Standing Stones'}[type],
         x, z
-    };
+    });
 }
 
 export function landmarksNear(x, z, radius = 150) {
@@ -67,6 +79,7 @@ export function distanceToSegment(x, z, a, b) {
     return Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
 }
 
+const ORIGIN = Object.freeze({x: 0, z: 0}), JUNCTION = {x: 0, z: 0};
 export function isTrailAt(x, z) {
     // Two networks of narrow trails intersect every 96 world units.
     const gridX = (Math.round(x / SITE_SPACING - .5) + .5) * SITE_SPACING;
@@ -74,7 +87,7 @@ export function isTrailAt(x, z) {
     if (Math.abs(x - gridX) < 1.55 || Math.abs(z - gridZ) < 1.55) return true;
 
     for (const site of STARTER_SITES) {
-        if (distanceToSegment(x, z, {x: 0, z: 0}, site) < 1.65) return true;
+        if (distanceToSegment(x, z, ORIGIN, site) < 1.65) return true;
     }
 
     // Spur trails lead from each remote location to its nearest grid trail.
@@ -84,8 +97,8 @@ export function isTrailAt(x, z) {
         for (let cz = cellZ - 1; cz <= cellZ + 1; cz++) {
             const site = landmarkForCell(cx, cz);
             if (!site) continue;
-            const junction = {x: (cx + .5) * SITE_SPACING, z: site.z};
-            if (distanceToSegment(x, z, site, junction) < 1.65) return true;
+            JUNCTION.x = (cx + .5) * SITE_SPACING; JUNCTION.z = site.z;
+            if (distanceToSegment(x, z, site, JUNCTION) < 1.65) return true;
         }
     }
     return false;

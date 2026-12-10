@@ -7,6 +7,35 @@ covers every version: up to v0.11.0 each has a post of its own, and from
 v0.12.0 on a post may cover several, under the newest one's number.
 The README has the full notes for every update.
 
+## v0.16.0 (2026-12-09)
+
+Players on phones reported stutter and janky controls.
+
+### Changed
+- **Steadier frames** ([#36](https://github.com/CptNope/Survival-Game/pull/36)).
+  - Country is built a piece at a time and let go one chunk a frame.
+  - Aiming rays are only tried against what is within reach.
+  - Trunks, boulders, ore and cactus are circles to walk round, not solid as
+    drawn. The engine's own collision test runs only near something built.
+  - Chunks, not single trees, are asked whether they are in view.
+  - Deer, rabbits and wolves are copies of three originals each.
+  - Shaders for the torch, fires and shadow changes are made during loading.
+  - Only one heavy job (a chunk, an animal, a place) runs in any frame.
+  - The HUD writes to the page only what has changed.
+  - The automatic graphics setting acts at once on a struggling device, gives
+    up shadows when fewer pixels do not help, and remembers where it settled.
+- **Touch controls for two thumbs.**
+  - The stick starts under your thumb anywhere in the lower left.
+  - Dragging from a held button (HIT, BOW) turns the view.
+  - RUN is a switch, and goes off when you stop.
+  - HIT is the large button in the corner, with JUMP beside it.
+  - The look speed setting now applies to touch.
+
+### Fixed
+- A pine stopped you two paces short of its trunk. You can now walk up to it.
+- Long presses, double taps and pinches on the controls no longer open a
+  menu, select text or zoom the page.
+
 ## v0.15.0 (2026-11-22)
 
 ### Added

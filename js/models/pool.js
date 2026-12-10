@@ -59,7 +59,9 @@ export class ModelPool {
         const mesh = source.createInstance(`${kind}-${this.spawned++}`);
         mesh.metadata = {model: source.metadata.model};
         mesh.isPickable = true;
-        mesh.checkCollisions = source.metadata.collides;
+        // What is solid is a circle round the trunk (see solids.js), not the
+        // drawn shape: testing every triangle of every tree cost a great deal.
+        mesh.checkCollisions = false;
         mesh.scaling.setAll(.88 + ((whole >>> 4) % 100) / 100 * .28);
         // The game removes a gathered node with dispose(false, true), which on
         // a copy would also throw away the material every other copy shares.

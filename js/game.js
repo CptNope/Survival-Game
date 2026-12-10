@@ -32,6 +32,7 @@ import { CompanionSystem } from './components/companion.js';
 import { QualitySystem } from './components/quality.js';
 import { StorageSystem } from './components/storage.js';
 import { loadSettings, saveSettings } from './settings.js';
+import { withinReach } from './solids.js';
 
 export class SurvivalGame {
     constructor() {
@@ -223,11 +224,46 @@ export class SurvivalGame {
         mesh.onDisposeObservable.add(() => this.shadowGenerator.removeShadowCaster(mesh, true));
     }
 
+    // Lighting the torch, standing by a fire and losing shadows each move
+    // every material onto a different shader, and a phone stops dead while it
+    // compiles them. Each combination is drawn once here, behind the loading
+    // screen, so the shaders are already made the first time they are wanted.
+    // Returns how many extra frames it drew.
+    warmShaders() {
+        const torch = this.effects?.torchLight, fire = this.effects?.fireLight, sun = this.sunLight;
+        if (!torch || !fire || !sun || this.shadersWarmed) return 0;
+        this.shadersWarmed = true;
+        const was = {torch: torch.isEnabled(), fire: fire.isEnabled(), shadows: sun.shadowEnabled};
+        const looks = [[true, false, was.shadows], [false, true, was.shadows]];
+        // The automatic setting may switch shadows either way later on.
+        if (this.quality?.choice === 'auto') looks.push([false, false, !was.shadows], [true, false, !was.shadows], [false, true, !was.shadows]);
+        let drawn = 0;
+        try {
+            for (const [lit, burning, shadows] of looks) {
+                torch.setEnabled(lit); fire.setEnabled(burning); sun.shadowEnabled = shadows;
+                this.scene.render();
+                drawn++;
+            }
+        } catch (error) { console.warn('Shader warm-up stopped early', error); }
+        torch.setEnabled(was.torch); fire.setEnabled(was.fire); sun.shadowEnabled = was.shadows;
+        return drawn;
+    }
+
+    // Building a chunk, an animal or a place's models each takes a good part
+    // of a frame on a phone. Whoever asks first this frame may go ahead; the
+    // rest wait for the next, so two never land on the same frame.
+    claimHeavy() {
+        if (this.heavyFrame === this.frame) return false;
+        this.heavyFrame = this.frame;
+        return true;
+    }
+
     // What the player is aiming at. Outside first person there is no eye-level
     // reticle, so the view decides (screen centre, or whatever is in front).
     pickTarget(range = 5) {
         if (this.viewSystem && !this.viewSystem.firstPerson) return this.viewSystem.pick(range);
-        return this.scene.pickWithRay(this.playerSystem.camera.getForwardRay(range));
+        const ray = this.playerSystem.camera.getForwardRay(range);
+        return this.scene.pickWithRay(ray, withinReach(ray.origin, range));
     }
 
     applySettings() {
@@ -438,6 +474,7 @@ export class SurvivalGame {
         // Start render loop
         this._buildingStreamAccumulator = 0;
         this.engine.runRenderLoop(() => {
+            this.frame = (this.frame || 0) + 1;
             this.terrainSystem.processChunkQueue();
             this._buildingStreamAccumulator += Math.min(.05,this.engine.getDeltaTime()/1000);
             if (this._buildingStreamAccumulator > .65) {

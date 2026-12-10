@@ -72,7 +72,11 @@ export class PoiSystem {
         if (game.dungeonSystem?.active) return; // The surface waits while you are below.
         for (const poi of poisNear(position.x, position.z, SHOW)) {
             const distance = Math.hypot(poi.x - position.x, poi.z - position.z);
-            if (!this.meshes.has(poi.id)) this.place(poi);
+            // One place's models a frame, and not on a frame already loading country.
+            if (!this.meshes.has(poi.id)) {
+                if (game.claimHeavy?.() === false) continue; // It is far off yet; next time round.
+                this.place(poi);
+            }
             // A wreck is found from the surface above it, so from a little further off.
             if (distance < (poi.kind === 'wreck' ? DISCOVER_RADIUS + 8 : DISCOVER_RADIUS) && !this.found.has(poi.id) && !player.isDead) this.discover(poi);
             if (poi.kind === 'den') this.tendDen(poi, distance);

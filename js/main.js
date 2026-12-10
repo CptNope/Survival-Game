@@ -27,6 +27,8 @@ window.addEventListener("load", () => {
         const game = new SurvivalGame();
         window.game = game;
         game.scene.executeWhenReady(() => {
+            // While the loading screen still covers the view.
+            game.warmShaders();
             document.getElementById('loadingScreen').style.display = 'none';
         });
     } catch (error) {

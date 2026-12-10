@@ -23,14 +23,25 @@ const chrome=spawn(process.env.CHROME_BIN||'google-chrome',[
  '--no-first-run','--no-default-browser-check',
  '--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'
 ],{stdio:['ignore','ignore','pipe']});
-let chromeLogs='';chrome.stderr.on('data',chunk=>{chromeLogs+=chunk.toString().slice(0,1000)});
+// Chrome says where its debugging port is in two places: a file in the
+// profile, and a line on stderr. Newer builds on a busy runner can take a
+// good while over the file, so both are watched, and for half a minute.
+let chromeLogs='',announced=null;
+chrome.stderr.on('data',chunk=>{
+ const text=chunk.toString();
+ const found=text.match(/DevTools listening on ws:\/\/[^:]+:(\d+)\//);
+ if(found)announced=Number(found[1]);
+ chromeLogs=(chromeLogs+text.slice(0,1000)).slice(-4000);
+});
 let socket;
 const failures=[];
 try {
  let port=null;
- for(let i=0;i<80;i++){
+ for(let i=0;i<300;i++){
   const active=join(profile,'DevToolsActivePort');
-  if(existsSync(active)){port=Number(readFileSync(active,'utf8').split('\n')[0]);break;}
+  if(existsSync(active)){port=Number(readFileSync(active,'utf8').split('\n')[0]);}
+  if(!port&&announced)port=announced;
+  if(port)break;
   if(chrome.exitCode!==null)throw Error('Chrome exited: '+chromeLogs);
   await sleep(100);
  }

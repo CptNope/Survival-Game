@@ -106,7 +106,7 @@ export class LegendSystem {
             if (!spot) continue;
             const distance = underground ? Infinity : Math.hypot(spot.x - position.x, spot.z - position.z);
             // The stones stand whether or not their owner still lives.
-            if (distance < 230 && !this.markers.has(legend.id)) {
+            if (distance < 230 && !this.markers.has(legend.id) && game.claimHeavy?.() !== false) {
                 const mesh = createLairModel(game.scene, legend.region);
                 mesh.position.set(spot.x, game.terrainSystem.getPerlinHeight(spot.x, spot.z), spot.z);
                 mesh.computeWorldMatrix(true);

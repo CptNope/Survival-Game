@@ -1,6 +1,10 @@
 // Player system for handling player controls and physics
 import { SPEED, MAX_STEP_UNITS, keyboardSpeed, frameFactor } from '../movement.js';
 import { difficultyOf } from '../difficulty.js';
+import { clearOf, EYE } from '../solids.js';
+// How close (beyond its own size) a wall or tower must be before the engine's
+// collision test is switched on, and how often the list of them is refreshed.
+export const SOLID_RANGE = 6, SOLID_LOOK = .25;
 // Dodge timings (ms) and speed (m/s).
 export const DODGE = Object.freeze({distance: 3.4, invulnerable: 340, cooldown: 1100, speed: 14});
 
@@ -88,8 +92,48 @@ export class PlayerSystem {
         this.camera.keysLeft = [65]; // A
         this.camera.keysRight = [68]; // D
         
+        // Trunks and boulders are circles to walk round. This runs once the
+        // camera has taken its step and before the frame is drawn, so the
+        // player is never seen standing inside one.
+        this.camera.onAfterCheckInputsObservable?.add(() => this.clearSolids());
+
         // Create player mesh
         this.playerMesh = this.createPlayerMesh();
+    }
+
+    // Walls, towers, shelters and palisades are solid as built, and the
+    // engine's test for that goes through every mesh in the world several
+    // times a step whether or not anything solid is near. There are only ever
+    // a few of them, so the test is switched on within a few paces of one (and
+    // underground) and left off in open country, where trunks and boulders
+    // are circles and the ground is a height.
+    watchSolids(seconds) {
+        const scene = this.game.scene, camera = this.camera;
+        if (!scene?.meshes || !camera?.position) return Boolean(camera?.checkCollisions);
+        this.solidTimer = (this.solidTimer || 0) - (seconds > 0 ? seconds : 0);
+        if (this.solidTimer <= 0 || !this.solidThings) {
+            this.solidTimer = SOLID_LOOK;
+            // The ground belongs to a chunk; anything else that is solid is a thing built or found.
+            this.solidThings = scene.meshes.filter(mesh => mesh.checkCollisions && !mesh.homeChunk);
+        }
+        let near = Boolean(this.game.dungeonSystem?.active);
+        const at = camera.position;
+        for (let i = 0; !near && i < this.solidThings.length; i++) {
+            const mesh = this.solidThings[i];
+            if (mesh.isDisposed() || !mesh.isEnabled()) continue;
+            const sphere = mesh.getBoundingInfo().boundingSphere, centre = sphere.centerWorld, reach = sphere.radiusWorld + SOLID_RANGE;
+            const dx = centre.x - at.x, dy = centre.y - at.y, dz = centre.z - at.z;
+            near = dx * dx + dy * dy + dz * dz < reach * reach;
+        }
+        camera.checkCollisions = near;
+        return near;
+    }
+
+    // Step out of any trunk, boulder, ore or cactus the last move walked into.
+    clearSolids() {
+        if (this.isDead || this.game.dungeonSystem?.active) return false;
+        const objects = this.game.inventorySystem?.harvestableObjects, at = this.camera.position;
+        return objects ? clearOf(at, at.y - EYE, objects) : false;
     }
     
     createPlayerMesh() {
@@ -170,6 +214,7 @@ export class PlayerSystem {
 
     update() {
         const deltaTime = Math.min(2.5, this.game.scene.getAnimationRatio());
+        this.watchSolids(Math.min(.25, (this.game.engine?.getDeltaTime?.() ?? 16) / 1000));
 
         // Check for death first
         if (this.isDead) {

@@ -100,11 +100,13 @@ export class EffectsSystem {
         const mesh = obj.mesh;
         if (!mesh || finished || this.reducedMotion) return;
         const rest = obj.restRotation ?? (obj.restRotation = {x: mesh.rotation.x, z: mesh.rotation.z});
+        // Placed props are frozen in place; let this one move while it shakes.
+        mesh.unfreezeWorldMatrix?.();
         this.tween(260, t => {
             if (mesh.isDisposed()) return;
             const wobble = Math.sin(t * Math.PI * 5) * (1 - t) * .045;
             mesh.rotation.x = rest.x + wobble; mesh.rotation.z = rest.z - wobble * .7;
-        }, () => { if (!mesh.isDisposed()) { mesh.rotation.x = rest.x; mesh.rotation.z = rest.z; } });
+        }, () => { if (!mesh.isDisposed()) { mesh.rotation.x = rest.x; mesh.rotation.z = rest.z; if (mesh.isPickable !== false) mesh.freezeWorldMatrix?.(); } });
     }
 
     // Trees lean over and sink away; smaller nodes shrink out. `release`
@@ -114,6 +116,7 @@ export class EffectsSystem {
         if (!mesh || this.reducedMotion) { release(); return; }
         mesh.isPickable = false;
         mesh.checkCollisions = false;
+        mesh.unfreezeWorldMatrix?.();
         const tree = obj.type === 'tree';
         const lean = (mesh.rotation.y % 2) - 1 >= 0 ? 1 : -1;
         const startY = mesh.position.y, startX = mesh.rotation.x;

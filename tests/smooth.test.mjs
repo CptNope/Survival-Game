@@ -36,7 +36,7 @@ test('world props are instances of a few shared models, each still its own objec
         assert.ok(first instanceof BABYLON.InstancedMesh);
         assert.equal(first.metadata.model, 'pine-tree');
         assert.equal(first.isPickable, true);
-        assert.equal(first.checkCollisions, true, 'a placed tree is solid');
+        assert.equal(first.checkCollisions, false, 'a placed tree is solid as a circle round its trunk, not as drawn');
         assert.ok(first.getTotalVertices() > 500);
         // Each copy has its own place, size and fate.
         first.position.set(10, 0, 5); second.position.set(-4, 0, 9);
@@ -61,7 +61,7 @@ test('world props are instances of a few shared models, each still its own objec
             const prop = pool.spawn(kind, 12345);
             assert.ok(prop.getTotalVertices() > 20, kind);
             if (names[kind]) assert.equal(prop.metadata.model, names[kind]);
-            assert.equal(prop.checkCollisions, prop.sourceMesh.metadata.collides);
+            assert.equal(prop.checkCollisions, false, kind);
         }
         assert.equal(pool.spawn('rock', -7).sourceMesh, pool.spawn('rock', 7).sourceMesh, 'a negative seed is no trouble');
         pool.dispose();
@@ -144,9 +144,22 @@ test('the automatic setting gives up resolution first, then shadows, and climbs 
     for (let n = 0; n < 40 && !(state.level === 'low' && state.scale <= AUTO.minScale); n++) { state = autoStep(state, 28); seen.push(state.level + '@' + state.scale); }
     const order = [...new Set(seen)];
     assert.deepEqual(order.slice(0, 2), ['high@1', 'high@0.85'], 'it takes two slow windows to act');
-    assert.ok(order.indexOf('high@0.6') >= 0 && order.indexOf('high@0.6') < order.indexOf('medium@0.85'), 'resolution bottoms out before the level drops: ' + order.join(' '));
-    assert.ok(order.indexOf('medium@0.6') < order.indexOf('low@0.85'));
+    // Fewer pixels bought nothing (still 28), so the picture is not blurred
+    // further: the level drops instead, and gets its pixels back.
+    assert.deepEqual(order.slice(2, 4), ['medium@1', 'low@1'], order.join(' '));
+    // With nothing else left to give, resolution goes after all.
     assert.deepEqual([state.level, state.scale], ['low', AUTO.minScale]);
+
+    // Where fewer pixels do help, resolution goes all the way down first.
+    let gpu = {level: 'high', scale: 1, slow: 0, fast: 0, ceiling: 'high'}, rate = 20;
+    const path = [];
+    for (let n = 0; n < 60 && gpu.level === 'high'; n++) {
+        gpu = autoStep(gpu, rate);
+        if (path.at(-1) !== gpu.scale) { path.push(gpu.scale); rate *= 1.1; }   // Each step buys a tenth more.
+        if (rate >= AUTO.slow) rate = AUTO.slow - 1;
+    }
+    assert.ok(path.includes(AUTO.minScale), 'resolution bottoms out before the level drops: ' + path.join(' '));
+    assert.deepEqual([gpu.level, gpu.scale], ['medium', .85]);
     state = autoStep(autoStep(state, 10), 10);
     assert.deepEqual([state.level, state.scale], ['low', AUTO.minScale], 'there is a floor');
     // A steady frame rate in between leaves things alone.
@@ -236,8 +249,17 @@ test('the stylesheet keeps text readable, targets tappable and scales up on big 
     assert.ok(steps.at(-1)[0] <= 3840 && steps.at(-1)[2] >= 28, 'a 4K screen roughly doubles the interface');
     // Touch: every HUD button is at least 44px, and the action buttons too.
     assert.match(css, /#hud\.touch button\{min-height:2\.75rem\}/);
-    const actions = [...css.matchAll(/\.touch-actions button\{width:([\d.]+)rem;height:([\d.]+)rem/g)].map(match => Math.min(Number(match[1]), Number(match[2])));
-    assert.ok(actions.length >= 3 && Math.min(...actions) * 16 >= 44, 'action buttons never drop under 44px');
+    // The action buttons fill the cells of a grid, so the cells are what must be big enough.
+    const actions = [...css.matchAll(/\.touch-actions\{[^}]*grid-template-columns:repeat\(\d,([\d.]+)rem\);grid-auto-rows:([\d.]+)rem/g)].map(match => Math.min(Number(match[1]), Number(match[2])));
+    assert.ok(actions.length >= 4 && Math.min(...actions) * 16 >= 44, 'action buttons never drop under 44px: ' + actions);
+    assert.doesNotMatch(css, /\.touch-actions button\{width:[\d.]+rem/, 'no fixed sizes left to fight the grid');
+    // HIT takes four cells in the corner on a phone held sideways, two when upright.
+    assert.match(css, /grid-template-areas:"torch heal descend special" "bow sprint dodge drink" "\. jump attack attack"/);
+    assert.match(css, /grid-template-areas:"torch heal descend dodge special" "bow sprint drink attack attack" "\. \. jump attack attack"/);
+    for (const name of ['attack', 'jump', 'sprint', 'drink', 'special', 'descend', 'torch', 'dodge', 'heal', 'bow'])
+        assert.match(css, new RegExp(`\\[data-action="${name}"\\]\\{grid-area:${name}[;}]`), name + ' has its place');
+    // Game buttons take raw touches; the HUD's own buttons only lose the double-tap zoom.
+    assert.ok(css.indexOf('#hud.touch .touch-actions button{touch-action:none}') > css.indexOf('#hud.touch button{touch-action:manipulation}'));
     // Blurring the 3D view every frame is the costliest thing a HUD can do.
     assert.equal(css.includes('backdrop-filter'), false);
     assert.match(css, /env\(safe-area-inset-bottom/);
