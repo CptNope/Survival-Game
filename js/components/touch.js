@@ -136,9 +136,10 @@ export class TouchControls {
         for (const target of [root, canvas]) target.addEventListener('contextmenu', stop);
         root.addEventListener('selectstart', stop);
         for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, stop);
-        // A call, a notification or a switch of app can swallow the lifted
-        // finger: never leave the player walking or swinging by themselves.
-        window.addEventListener('blur', () => this.reset());
+        // A call or a switch of app can swallow the lifted finger: never leave
+        // the player walking or swinging by themselves. (Only when the page is
+        // really hidden. Losing focus alone means nothing on a touch screen,
+        // and letting go then would drop the stick from under a thumb.)
         document.addEventListener('visibilitychange', () => { if (document.hidden) this.reset(); });
     }
 

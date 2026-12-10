@@ -469,7 +469,7 @@ stateDiagram-v2
 | **Saves** | `localStorage`, under `the-wilds-save-v1` and `the-wilds-settings-v1` |
 | **Offline** | A service worker caches the game's own files and the engine |
 | **Hosting** | GitHub Pages from `main`, and a zip of the same files on itch.io |
-| **Checks** | 283 unit tests on Node's test runner, plus a startup check in real desktop and mobile Chrome, run by GitHub Actions |
+| **Checks** | 284 unit tests on Node's test runner, plus a startup check in real desktop and mobile Chrome, run by GitHub Actions |
 
 ### How the code is arranged
 
@@ -610,7 +610,7 @@ npm ci
 npm test
 ```
 
-`npm test` runs 283 unit tests on Node's built-in test runner. They cover the
+`npm test` runs 284 unit tests on Node's built-in test runner. They cover the
 rule modules directly and drive the systems on Babylon's `NullEngine`, which
 needs no browser or graphics card.
 
@@ -644,10 +644,12 @@ timeline
                      : v0.14.0 Difficulty settings
                      : v0.15.0 An ending
     9 December 2026 : v0.16.0 Smoother on phones
+                    : v0.16.1 No more pausing at random on a phone
 ```
 
 | Version | Date | What it brought | Pull requests |
 | --- | --- | --- | --- |
+| **v0.16.1** | 9 Dec 2026 | The game no longer pauses when a phone's window loses focus, which on itch.io happened at a touch on the page around it | 37 |
 | **v0.16.0** | 9 Dec 2026 | Smoother on phones: steadier frames on every device, trunks you can walk round, and touch controls built for two thumbs | 36 |
 | **v0.15.0** | 22 Nov 2026 | An ending: the First Wolf leads the pack night after the three legends fall, and breaking it finishes the story | 33 |
 | **v0.14.0** | 22 Nov 2026 | Difficulty: Gentle, Standard and Harsh, on the menu and changeable at any time | 32 |
@@ -2023,9 +2025,20 @@ waiting behind them. This gives the expedition a last night.
 
 ### Smoother on phones: steadier frames and controls for two thumbs
 
-Players on phones reported stutter, and controls that felt janky. Both were
-measured before anything was changed, and both turned out to have plain
-causes.
+Jace Holman played the game on his phone and reported, in the Indie Game
+Players & Developers group on Facebook, that it "kept randomly pausing" and
+that the mobile controls were clunky. Both were looked into before anything
+was changed, and both turned out to have plain causes.
+
+#### What was pausing it
+
+- **Losing focus paused the game** (fixed in v0.16.1). That is right for a
+  keyboard player who clicks away. On a phone the window loses focus for
+  reasons that are nothing to do with the player: on itch.io the game sits in
+  a frame, and one touch on the page around it opened the pause menu. With
+  touch controls in use, only leaving the tab or the app pauses now.
+- **Long frames** look like pauses too, and there were several kinds. They
+  are the rest of this section.
 
 #### What was making it stutter
 
@@ -2129,6 +2142,10 @@ larger numbers there.
 - Walking through woods is easier than it was, since trees no longer block
   you from two paces out. That changes how a chase feels and has not been
   played.
+- The pausing was reproduced with the game in a frame on a host page, as on
+  itch.io, on a touch screen: before, one touch on the host page paused it
+  and dropped the stick; after, play carries on, and hiding the page still
+  pauses.
 
 ---
 

@@ -14,7 +14,7 @@ import { AnimalSystem } from '../js/components/animals.js';
 import { PlayerSystem, SOLID_RANGE, SOLID_LOOK } from '../js/components/player.js';
 import { EffectsSystem } from '../js/components/effects.js';
 import { UISystem } from '../js/components/ui.js';
-import { SurvivalGame } from '../js/game.js';
+import { SurvivalGame, pausesOnBlur } from '../js/game.js';
 import { QualitySystem } from '../js/components/quality.js';
 import { AUTO, AUTO_KEY, autoStep, rememberAuto, recallAuto } from '../js/quality.js';
 import { landmarkForCell, isTrailAt } from '../js/components/exploration.js';
@@ -1098,4 +1098,38 @@ test('the thumb holding HIT or BOW also aims, RUN is a switch, and the look spee
     buttons.attack.fire('pointerdown', {pointerId: 40, clientX: 0, clientY: 0});
     buttons.sprint.fire('pointerdown', {pointerId: 41, clientX: 0, clientY: 0});
     assert.deepEqual([calls.length, touch.running], [count, false]);
+});
+
+// --- Not pausing at random ----------------------------------------------------------------
+test('losing window focus pauses a keyboard player, never a touch player', () => {
+    assert.equal(pausesOnBlur(null), true, 'no touch controls: a desktop');
+    assert.equal(pausesOnBlur({enabled: false}), true, 'a desktop with the touch code idle');
+    assert.equal(pausesOnBlur({enabled: true}), false, 'a phone: focus comes and goes for reasons of its own');
+    const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
+    const game = read('js/game.js');
+    // The handler asks first, and leaving the tab or app still pauses everyone.
+    assert.match(game, /addEventListener\('blur', \(\) => \{ if \(pausesOnBlur\(this\.touchControls\)\) this\.uiSystem\.openPanel\('menu'\); \}\)/);
+    assert.match(game, /addEventListener\('visibilitychange', \(\) => \{\s+if \(document\.hidden\) \{ this\.uiSystem\.openPanel\('menu'\);/);
+    assert.doesNotMatch(game, /addEventListener\('blur', \(\) => this\.uiSystem\.openPanel/);
+
+    // The controls let go of everything when the page is hidden, and only then.
+    const listeners = {window: {}, document: {}}, had = {window: globalThis.window, document: globalThis.document};
+    const target = kind => ({addEventListener(type, handler) { (listeners[kind][type] = listeners[kind][type] || []).push(handler); }});
+    globalThis.window = target('window');
+    globalThis.document = Object.assign(target('document'), {hidden: false});
+    try {
+        const touch = Object.create(TouchControls.prototype);
+        let resets = 0;
+        touch.reset = () => { resets++; };
+        const element = {addEventListener() {}};
+        touch.guard(element, element);
+        assert.equal(listeners.window.blur, undefined, 'a lost focus does not drop the stick from under a thumb');
+        assert.equal(listeners.document.visibilitychange.length, 1);
+        listeners.document.visibilitychange[0]();
+        assert.equal(resets, 0, 'still visible: nothing let go');
+        globalThis.document.hidden = true;
+        listeners.document.visibilitychange[0]();
+        assert.equal(resets, 1);
+        assert.ok(listeners.document.gesturestart.length === 1, 'and a pinch still does not zoom the page');
+    } finally { globalThis.window = had.window; globalThis.document = had.document; }
 });

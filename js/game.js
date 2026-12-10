@@ -34,6 +34,9 @@ import { StorageSystem } from './components/storage.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { withinReach } from './solids.js';
 
+// Does losing window focus pause the game? Not while the touch controls are in use.
+export const pausesOnBlur = touch => !touch?.enabled;
+
 export class SurvivalGame {
     constructor() {
         // Core engine properties
@@ -426,7 +429,14 @@ export class SurvivalGame {
             }
             this.uiSystem.openPanel('menu');
         });
-        window.addEventListener('blur', () => this.uiSystem.openPanel('menu'));
+        // A keyboard player who clicks away has stopped playing, so the game
+        // pauses. A finger needs no focus. On a phone the window loses focus
+        // for reasons that have nothing to do with the player (the game sits
+        // in a frame on itch.io, and a touch on the page around it, or the
+        // browser's own bars, takes focus away), and pausing then looks like
+        // the game stopping at random. Leaving the tab or the app still
+        // pauses on any device, just below.
+        window.addEventListener('blur', () => { if (pausesOnBlur(this.touchControls)) this.uiSystem.openPanel('menu'); });
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) { this.uiSystem.openPanel('menu'); this.audio?.suspend(); }
             else this.audio?.resume();
