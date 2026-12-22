@@ -33,6 +33,31 @@ export class InventorySystem {
         return mesh === obj.mesh || Boolean(obj.relatedMeshes?.includes(mesh));
     }
 
+    // Gathering assistance and the two outside camera cones all inspect
+    // the same fixed nodes. Keep a generous ordered subset for a few steps.
+    // Chunk unload replaces the array, placement appends, and gathering
+    // removes a node. Invalidate even for remove + regrow in one frame.
+    nearbyForAim(eye,range) {
+        const nodes=this.harvestableObjects, last=nodes[nodes.length-1];
+        const area=this.aimArea ??= {items:[]};
+        if(area.nodes===nodes && area.size===nodes.length && area.last===last &&
+            Math.abs(eye.x-area.x)+range<=area.radius &&
+            Math.abs(eye.z-area.z)+range<=area.radius)return area.items;
+        area.nodes=nodes;
+        area.size=nodes.length;
+        area.last=last;
+        area.x=eye.x;area.z=eye.z;
+        area.radius=Math.max(6,range)+5;
+        let count=0;
+        for(const node of nodes){
+            const p=node.mesh?.position;
+            if(p && Math.abs(p.x-eye.x)<=area.radius && Math.abs(p.z-eye.z)<=area.radius)
+                area.items[count++]=node;
+        }
+        area.items.length=count;
+        return area.items;
+    }
+
     // The gatherable node under the reticle, if any. Thin plants are nearly
     // impossible to hit exactly, so aiming close to one is enough.
     findTarget(hit = this.game.pickTarget?.()) {
@@ -52,9 +77,10 @@ export class InventorySystem {
         if (!camera?.getForwardRay) return null;
         const ray = camera.getForwardRay(5), o = ray.origin, d = ray.direction;
         let best = null, closest = AIM_ASSIST_RADIUS;
-        for (const obj of this.harvestableObjects) {
-            if (!AIM_ASSISTED.has(obj.type) || !obj.mesh?.position) continue;
-            const p = obj.mesh.position;
+        for (const obj of this.nearbyForAim(o,5+AIM_ASSIST_RADIUS)) {
+            const p = obj.mesh?.position;
+            if (!p || Math.abs(p.x-o.x)>5+AIM_ASSIST_RADIUS ||
+                Math.abs(p.z-o.z)>5+AIM_ASSIST_RADIUS || !AIM_ASSISTED.has(obj.type)) continue;
             const vx = p.x - o.x, vy = p.y + .45 - o.y, vz = p.z - o.z;
             const along = vx * d.x + vy * d.y + vz * d.z;
             if (along < .3 || along > 5) continue;
@@ -116,6 +142,7 @@ export class InventorySystem {
 
         const index = this.harvestableObjects.indexOf(obj);
         if (index >= 0) this.harvestableObjects.splice(index, 1);
+        this.aimArea=null;
         // A depleted location stays depleted when its chunk unloads, until it regrows.
         if (obj.resourceId) {
             const terrain = this.game.terrainSystem;

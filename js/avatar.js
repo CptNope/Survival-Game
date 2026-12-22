@@ -1,3 +1,4 @@
+import { stride as clips } from './models/stride.js';
 // How the explorer's body moves, as numbers: the size of each part, how a
 // stride is timed, and the angle of every joint for what the player is doing.
 // Pure maths, no engine. The model (models/avatar.js) builds the parts and the
@@ -46,9 +47,10 @@ export function gait(state, forward, right, dt, moving = true) {
     next.speed = speed;
     next.backwards = striding && backwards;
     next.turn = ease(state.turn || 0, clamp(turn, -1, 1), 10, dt);
-    next.stride = ease(state.stride || 0, striding ? clamp(.45 + speed * .065, 0, 1) : 0, striding ? 10 : 7, dt);
-    // Longer steps at speed, so a sprint is not a blur of tiny ones.
-    const step = .8 + speed * .1, cycles = clamp(speed / (2 * step), 0, 2.5);
+    next.stride = ease(state.stride || 0, striding ? clamp(.45 + speed * .1, 0, 1) : 0, striding ? 10 : 7, dt);
+    // Each cycle covers the authored distance, including the rig scale.
+    const cycle=(2.22+(3.54-2.22)*smooth(6,9.5,speed))*AVATAR.scale;
+    const cycles=Math.min(2.8,speed/cycle);
     next.phase = (state.phase || 0) + (striding ? (backwards ? -1 : 1) * cycles * Math.PI * 2 * dt : 0);
     return next;
 }
@@ -60,98 +62,75 @@ export function attackCurve(t) {
     return {raise: smooth(0, .2, t) * (1 - down), strike: down * (1 - smooth(.6, 1, t))};
 }
 
-// Joint angles for one moment. Everything is a target; the view eases toward it.
-//   phase, stride, speed, turn   from gait()
-//   time                         seconds, for breathing and swimming strokes
-//   grounded, swimming, flying, dodging
-//   attack                       0..1 through a swing, or null
-//   heavy                        a heavy sweep swings wider
-//   held                         'tools' | 'ironTools' | 'spear' | null (right hand)
-//   torch                        lit torch in the left hand
-//   draw                         0..1 bow drawn, or null
-//   look                         camera pitch, positive looking down
-export function avatarPose(input = {}) {
-    const {phase = 0, stride = 0, speed = 0, turn = 0, time = 0, grounded = true, swimming = false, flying = false,
-        dodging = false, attack = null, heavy = false, held = null, torch = false, draw = null, look = 0} = input;
-    const run = clamp((speed - 6.5) / 4, 0, 1) * stride;
-    const swing = stride * (.5 + run * .16);
-    const breath = Math.sin(time * 1.7);
-    const pose = {
-        hipsY: stride * (.028 * Math.cos(phase * 2) - .02) + breath * .004 * (1 - stride),
-        hipsYaw: turn,
-        torsoPitch: stride * .05 + run * .14 + breath * .012 * (1 - stride),
-        // The chest turns against the hips, and back toward where the player is looking.
-        torsoYaw: -turn * .7 - Math.sin(phase) * stride * .14,
-        headYaw: -turn * .3 + Math.sin(phase) * stride * .08,
-        headPitch: clamp(look, -.9, .9) * .55 - stride * .04 - run * .1,
-        legs: [], arms: []
+// Blender clips are sampled by gait distance, action progress or time.
+// Equipment, look and turn offsets are layered over the selected take.
+function sample(name,t) {
+    const rows=clips[name], f=clamp(t,0,1)*32;
+    const i=Math.min(31,Math.floor(f)), weight=f-i;
+    return n=>rows[i][n]+weight*(rows[i+1][n]-rows[i][n]);
+}
+
+export function avatarPose(input={}) {
+    const {phase=0,stride=0,speed=0,turn=0,time=0,grounded=true,swimming=false,flying=false,
+        dodging=false,dodgeProgress=.5,jumpProgress=.5,attack=null,heavy=false,held=null,torch=false,draw=null,look=0}=input;
+    const run=smooth(6,9.5,speed);
+    const u=((phase/(2*Math.PI))%1+1)%1;
+    const idle=sample('Idle',(time*.276)%1);
+    const walk=sample('Walk',u), sprint=sample('Sprint',u);
+    let base=k=>idle(k)*(1-stride)+(walk(k)*(1-run)+sprint(k)*run)*stride;
+    if(dodging) base=sample('Dodge',dodgeProgress);
+    else if(swimming) base=sample('Swim',(time*.63662)%1);
+    else if(flying) base=sample('Fly',(time*.49)%1);
+    else if(!grounded) base=sample('Jump',jumpProgress);
+    const pose={
+        hipsX:base(0),hipsY:base(1),hipsYaw:turn+base(2),
+        torsoPitch:base(3),torsoYaw:base(4)-turn*.7,torsoRoll:base(5),
+        headPitch:base(6)+clamp(look,-.9,.9)*.55,headYaw:base(7)-turn*.3,
+        packPitch:base(8),legs:[],arms:[]
     };
-    for (let side = 0; side < 2; side++) {
-        const p = phase + side * Math.PI, lift = Math.max(0, Math.cos(p));
-        pose.legs.push({
-            hip: -Math.sin(p) * swing - run * .12,
-            // The knee folds as the leg swings through, gives a little as it lands,
-            // and the trailing leg bends as it pushes off.
-            knee: .05 + stride * (.1 + (.85 + run * .55) * lift * lift + .12 * Math.max(0, Math.sin(p)) + (.16 + run * .3) * Math.max(0, -Math.sin(p)))
-        });
-        pose.arms.push({
-            shoulder: Math.sin(p) * swing * .75,
-            spread: .07 + breath * .012 * (1 - stride),
-            elbow: -(.14 + stride * .18 + run * .95 + Math.max(0, -Math.sin(p)) * stride * .3),
-            hand: null // Total tilt of whatever is carried; null lets the hand follow the forearm.
-        });
+    for(const k of [9,15]){
+        pose.arms.push({shoulder:base(k),spread:base(k+1),elbow:base(k+2),hand:null});
+        pose.legs.push({hip:base(k+3),knee:Math.max(0,base(k+4)),ankle:base(k+5)});
     }
-    if (dodging) {
-        pose.hipsY -= .2; pose.torsoPitch += .4; pose.headPitch -= .25;
-        pose.legs.forEach((leg, side) => { leg.hip = side ? -.9 : -.35; leg.knee = side ? 1.3 : 1; });
-        pose.arms.forEach(arm => { arm.shoulder = .5; arm.elbow = -.9; arm.spread = .3; });
-    } else if (swimming) {
-        const stroke = time * 4.2;
-        pose.torsoPitch = 0; pose.headPitch = -.6; pose.hipsY = 0;
-        pose.legs.forEach((leg, side) => { const kick = Math.sin(time * 9 + side * Math.PI); leg.hip = kick * .32; leg.knee = .2 + Math.max(0, kick) * .35; });
-        pose.arms.forEach((arm, side) => { const reach = Math.sin(stroke + side * Math.PI); arm.shoulder = -2 + reach * .95; arm.elbow = -.25 - Math.max(0, -reach) * .7; arm.spread = .18; });
-    } else if (flying) {
-        pose.torsoPitch = .05; pose.headPitch = -.35; pose.hipsY = 0;
-        pose.legs.forEach((leg, side) => { leg.hip = .22 + side * .14 + breath * .03; leg.knee = .3 + side * .2; });
-        pose.arms.forEach(arm => { arm.shoulder = .45 + breath * .04; arm.elbow = -.3; arm.spread = .42; });
-    } else if (!grounded) {
-        // In the air: one knee up, arms out for balance.
-        pose.torsoPitch = .08; pose.hipsY = 0;
-        pose.legs.forEach((leg, side) => { leg.hip = side ? .18 : -.55; leg.knee = side ? .55 : .95; });
-        pose.arms.forEach((arm, side) => { arm.shoulder = side ? .35 : -.4; arm.elbow = -.5; arm.spread = .45; });
+    const [left,right]=pose.arms, upright=!swimming&&!dodging;
+    if(torch)left.hand=.15;
+    if(held)right.hand=held==='spear'?-.12:.5;
+    if(torch&&upright) {
+        left.shoulder=-.6+left.shoulder*.19;
+        left.elbow=-1.05;
+        left.spread=.22;
     }
-    const left = pose.arms[0], right = pose.arms[1], upright = !swimming && !dodging;
-    // Whatever is carried keeps its own tilt, so a torch stays upright through a
-    // jump or a dodge; standing or walking, it also changes how the arm hangs.
-    if (torch) left.hand = .15;
-    if (held) right.hand = held === 'spear' ? -.12 : .5;
-    if (torch && upright) { left.shoulder = -.6 + left.shoulder * .2; left.elbow = -1.05; left.spread = .22; }
-    if (held === 'spear' && upright) { right.shoulder = -.1 + right.shoulder * .35; right.elbow = -.4; }
-    else if (held && upright) { right.shoulder = -.12 + right.shoulder * .3; right.elbow = -.95; }
-    if (draw !== null && upright) {
-        // Bow arm straight out, string hand back to the cheek.
-        const pull = clamp(draw, 0, 1);
-        left.shoulder = -1.5; left.elbow = -.06; left.spread = .1; left.hand = 0;
-        right.shoulder = -1.42; right.elbow = -1.1 - pull * 1.15; right.spread = .3; right.hand = null;
-        pose.torsoYaw += .12; pose.headYaw -= .12; pose.torsoPitch *= .4;
-    } else if (attack !== null && !swimming) {
-        const {raise, strike} = attackCurve(attack), rest = 1 - raise - strike, reach = heavy ? 1.2 : 1;
-        if (held === 'spear' || !held) {
-            // A thrust (or a punch): cocked back at the hip, then driven straight out.
-            right.shoulder = right.shoulder * rest + .35 * raise - 1.3 * reach * strike;
-            right.elbow = right.elbow * rest - 1.7 * raise - .12 * strike;
-            if (held) right.hand = -.12 * rest - .05 * (raise + strike);
-            pose.torsoYaw += .32 * raise - .3 * reach * strike;
-            pose.torsoPitch += .16 * strike;
-        } else {
-            // A chop: up over the shoulder and down through the target.
-            right.shoulder = right.shoulder * rest - 2.5 * reach * raise - .75 * strike;
-            right.elbow = right.elbow * rest - 1.5 * raise - .3 * strike;
-            right.hand = .5 * rest - .95 * raise + 1.35 * strike;
-            pose.torsoYaw += .28 * raise - .26 * reach * strike;
-            pose.torsoPitch += -.08 * raise + .24 * reach * strike;
+    if(held&&upright) {
+        right.shoulder=-.12+right.shoulder*.31;
+        right.elbow=held==='spear'?-.4:-.95;
+        right.spread=.18;
+    }
+    if(draw!==null&&upright) {
+        const bow=sample('Draw',draw);
+        for(const [i,arm] of pose.arms.entries()){
+            const k=9+6*i;
+            arm.shoulder=bow(k);arm.spread=bow(k+1);arm.elbow=bow(k+2);
+            arm.hand=i?null:0;
         }
-        right.spread = .12 + .1 * raise;
+        pose.torsoYaw+=bow(4);pose.headYaw+=bow(7);pose.torsoPitch*=.4;
+    } else if(attack!==null&&!swimming) {
+        const name=!held?'Punch':held==='spear'?'Thrust':heavy?'Sweep':'Chop';
+        const action=sample(name,attack), {raise,strike}=attackCurve(attack);
+        const mix=clamp(raise+strike,0,1);
+        pose.torsoPitch+=action(3)-.008;
+        pose.torsoYaw+=action(4);
+        pose.headPitch+=action(6)+.0064;
+        pose.headYaw+=action(7);
+        pose.packPitch+=action(8);
+        right.shoulder+=(action(15)-right.shoulder)*mix;
+        right.spread+=(action(16)-right.spread)*mix;
+        right.elbow+=(action(17)-right.elbow)*mix;
+        if(held)right.hand=held==='spear'?-.12+.07*mix:.5-1.45*raise+.85*strike;
+        if(!torch) {
+            left.shoulder+=action(9)-.09;
+            left.elbow+=action(11)+.276;
+            left.spread+=action(10)-.119;
+        }
     }
     return pose;
 }

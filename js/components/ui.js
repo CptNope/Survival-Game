@@ -540,9 +540,30 @@ export class UISystem {
     // --- Dungeon HUD --------------------------------------------------------
     drawMinimap() {
         const dungeon = this.game.dungeonSystem, canvas = this.$('minimap');
-        const layout = dungeon.layout, ctx = canvas.getContext?.('2d');
-        if (!layout || !ctx) return;
+        const layout = dungeon.layout;
+        if (!layout) return;
         const size = canvas.width / GRID, position = this.game.playerSystem.camera.position;
+        const here = cellOf(layout, position.x, position.z);
+        const yaw = this.game.playerSystem.camera.rotation.y;
+        // Only the cells matter for dots. Recheck sight even inside a cell,
+        // where a small movement can reveal an enemy around a corner.
+        const enemies = [];
+        let key = `${here.x},${here.y},${yaw},${dungeon.markers.length}`;
+        for (const chest of dungeon.chests) if (!chest.opened) key += '|' + chest.key;
+        for (const animal of this.game.animalSystem.animals) {
+            if (!animal.dungeon || !animal.mesh) continue;
+            const spot = animal.mesh.position;
+            if (Math.hypot(spot.x - position.x, spot.z - position.z) > 26 || !lineOfSight(layout, position.x, position.z, spot.x, spot.z)) continue;
+            const cell = cellOf(layout, spot.x, spot.z);
+            const radius = CREATURES[animal.kind]?.boss ? size * .8 : size * .38;
+            enemies.push({cell, radius});
+            key += `/${cell.x},${cell.y},${radius}`;
+        }
+        if (this.mapRevision === dungeon.mapRevision && this.minimapKey === key) return;
+        const ctx = canvas.getContext?.('2d');
+        if (!ctx) return;
+        this.mapRevision = dungeon.mapRevision;
+        this.minimapKey = key;
         const at = (x, y) => [x * size, (GRID - 1 - y) * size]; // North is up.
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = 'rgba(8,13,12,.82)';
@@ -563,18 +584,12 @@ export class UISystem {
         for (const chest of dungeon.chests) {
             if (!chest.opened && seen(chest.cell.x, chest.cell.y)) dot(chest.cell.x, chest.cell.y, chest.boss ? '#ffb23e' : '#e9d37a');
         }
-        for (const animal of this.game.animalSystem.animals) {
-            if (!animal.dungeon || !animal.mesh) continue;
-            const spot = animal.mesh.position;
-            if (Math.hypot(spot.x - position.x, spot.z - position.z) > 26 || !lineOfSight(layout, position.x, position.z, spot.x, spot.z)) continue;
-            const cell = cellOf(layout, spot.x, spot.z);
-            dot(cell.x, cell.y, '#ff6a55', CREATURES[animal.kind]?.boss ? size * .8 : size * .38);
-        }
+        for (const {cell, radius} of enemies) dot(cell.x, cell.y, '#ff6a55', radius);
         // The player: an arrow pointing the way they face.
-        const here = cellOf(layout, position.x, position.z), [px, py] = at(here.x, here.y);
+        const [px, py] = at(here.x, here.y);
         ctx.save();
         ctx.translate(px + size / 2, py + size / 2);
-        ctx.rotate(this.game.playerSystem.camera.rotation.y);
+        ctx.rotate(yaw);
         ctx.fillStyle = '#ffffff';
         ctx.beginPath(); ctx.moveTo(0, -size * .95); ctx.lineTo(size * .62, size * .7); ctx.lineTo(-size * .62, size * .7); ctx.closePath(); ctx.fill();
         ctx.restore();
@@ -583,24 +598,29 @@ export class UISystem {
         const dungeon = this.game.dungeonSystem;
         if (!dungeon) return;
         const underground = dungeon.active;
-        this.$('minimap').hidden = !underground;
-        this.$('exploration-card').hidden = underground;
+        const map = this.$('minimap'), card = this.$('exploration-card');
+        if (map.hidden !== !underground) map.hidden = !underground;
+        if (card.hidden !== underground) card.hidden = underground;
         const legend = underground ? null : this.game.legends?.active || this.game.raids?.boss;
         const boss = underground ? dungeon.boss : legend?.animal || null, bar = this.$('boss-bar');
-        bar.hidden = legend ? false : !(boss && boss.alerted !== undefined && (boss.alert > 0 || boss.health < boss.maxHealth));
+        const hidden = legend ? false : !(boss && boss.alerted !== undefined && (boss.alert > 0 || boss.health < boss.maxHealth));
+        if (bar.hidden !== hidden) bar.hidden = hidden;
         if (!bar.hidden) {
-            bar.querySelector('small').textContent = legend ? legend.legend.name.toUpperCase() : 'STONE WARDEN' + (boss.enraged ? ' · ENRAGED' : '');
-            bar.querySelector('progress').value = Math.max(0, boss.health / boss.maxHealth * 100);
+            const label = legend ? legend.legend.name.toUpperCase() : 'STONE WARDEN' + (boss.enraged ? ' · ENRAGED' : '');
+            const amount = Math.max(0, boss.health / boss.maxHealth * 100);
+            const title = bar.querySelector('small'), meter = bar.querySelector('progress');
+            if (title.textContent !== label) title.textContent = label;
+            if (meter.value !== amount) meter.value = amount;
         }
         if (underground) {
-            this.$('weather-status').textContent = `${dungeon.site.name} · Floor ${dungeon.floor} / ${FLOORS}`;
+            this.setText('weather-status', `${dungeon.site.name} · Floor ${dungeon.floor} / ${FLOORS}`);
             this.drawMinimap();
             return;
         }
-        const site = dungeon.nearest, line = this.$('dungeon-next');
-        if (!site) { line.textContent = ''; return; }
+        const site = dungeon.nearest;
+        if (!site) { this.setText('dungeon-next', ''); return; }
         const player = this.game.playerSystem.camera.position;
-        line.textContent = `${dungeon.found.has(site.id) ? site.name : 'Something underground'} · ${Math.round(site.distance)}m ${compass(Math.atan2(site.x - player.x, site.z - player.z))}${site.cleared ? ' · cleared' : ''}`;
+        this.setText('dungeon-next', `${dungeon.found.has(site.id) ? site.name : 'Something underground'} · ${Math.round(site.distance)}m ${compass(Math.atan2(site.x - player.x, site.z - player.z))}${site.cleared ? ' · cleared' : ''}`);
     }
     updateInventoryUI() {
         const inv = this.game.inventorySystem.inventory;
@@ -664,19 +684,17 @@ export class UISystem {
         this.updatePerkButton();
     }
     updateExplorationUI(nearest, discoveredCount) {
-        const title = this.$('location-next');
-        const progress = this.$('location-progress');
         if (nearest) {
             const player = this.game.playerSystem.camera.position;
             const dx = nearest.x - player.x, dz = nearest.z - player.z;
-            title.textContent = nearest.name + ' · ' + Math.round(nearest.distance) + 'm ' + compass(Math.atan2(dx, dz));
+            this.setText('location-next', nearest.name + ' · ' + Math.round(nearest.distance) + 'm ' + compass(Math.atan2(dx, dz)));
         } else {
-            title.textContent = 'Scout farther along the trails';
+            this.setText('location-next', 'Scout farther along the trails');
         }
-        progress.textContent = discoveredCount ? `${discoveredCount} place${discoveredCount === 1 ? '' : 's'} found` : 'Walk up to a place to search it';
+        this.setText('location-progress', discoveredCount ? `${discoveredCount} place${discoveredCount === 1 ? '' : 's'} found` : 'Walk up to a place to search it');
     }
     updateWeatherUI(label) {
-        this.setText('weather-status', label);
+        if (!this.game.dungeonSystem?.active) this.setText('weather-status', label);
     }
     // The HUD is refreshed ten times a second and nearly always says what it
     // said before. Writing the same words again still makes the browser lay
@@ -763,13 +781,18 @@ export class UISystem {
             ? `${placing.blocked} · Esc to cancel`
             : `Click to place ${BUILDINGS[placing.type].name.toLowerCase()} · R to rotate · Esc to cancel`;
         if (this.gatherHint && performance.now() < this.gatherHint.until) return this.gatherHint.text;
-        // Through the player's own eyes one look serves both questions (what
-        // can be gathered, and what can be fought): whatever is nearest along
-        // the line of sight is nearest for either reach. The outside views
-        // aim differently for each, so they still look twice.
-        const reach = game.combatSystem.reach?.() ?? 5;
-        const look = game.viewSystem && !game.viewSystem.firstPerson ? undefined : game.pickTarget?.(Math.max(5, reach));
-        const within = range => look === undefined ? undefined : look?.hit && (look.distance ?? 0) <= range ? look : null;
+        // Harvest and combat hints use the same sight line. Reuse the
+        // closest intersection, retaining separate ranges and cone assists.
+        const reach=game.combatSystem.reach?.() ?? 5, far=Math.max(5,reach);
+        const view=game.viewSystem, third=view?.mode==='third';
+        const look=third ? view.thirdRay(far) : !view || view.firstPerson ? game.pickTarget?.(far) : undefined;
+        const within=range=>{
+            if(third) {
+                const hit=look?.hit && look.distance<=range+view.zoom.third+4 ? look : null;
+                return view.pick(range,hit);
+            }
+            return look===undefined ? undefined : look?.hit && (look.distance ?? 0)<=range ? look : null;
+        };
         const obj = game.inventorySystem.findTarget(within(5));
         if (obj) {
             const resource = RESOURCES[obj.type];
@@ -808,9 +831,11 @@ export class UISystem {
         if (survival.isNight() && inv.torch > 0 && !game.effects?.torchLit) return 'Press F to light your torch';
         return '';
     }
-    update() {
-        const now = performance.now();
-        if (now - this.lastRefresh < 100) return; // Ten HUD refreshes a second is plenty.
+    refreshDue(now) {
+        return now - this.lastRefresh >= 100;
+    }
+    update(now = performance.now()) {
+        if (!this.refreshDue(now)) return;
         this.lastRefresh = now;
         const p = this.game.playerSystem;
         this.updateHealthUI(p.health, p.maxHealth);

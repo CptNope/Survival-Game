@@ -1,3 +1,4 @@
+import {prepareMovement} from './player-fixture.mjs';
 // Tests for the three camera views, dodge and quick heal, and the dungeon
 // dangers added with them: elites, slimes, mimics, spike traps, shrines, themes.
 import test from 'node:test';
@@ -58,6 +59,7 @@ function world() {
         swimSpeed: .15, swimDepth: 1.25, surfaceOffset: .35, oxygenDepletionRate: .2, oxygenRefillRate: .5,
         slowDamage: 0, lastDamageCause: '', keys: {jump: false, descend: false, sprint: false}
     });
+    prepareMovement(player);
     game.inventorySystem = new InventorySystem(game);
     game.combatSystem = new CombatSystem(game);
     game.survivalSystem = new SurvivalSystem(game);
@@ -107,7 +109,7 @@ test('the third-person camera is pulled in front of whatever blocks it', () => {
     const wall = clampRig(rig, anchor, (x, y, z) => z > -4);
     assert.ok(wall.z > -4 && wall.z < -2.5, 'stops just short of the wall at z = -4');
     const boxed = clampRig(rig, anchor, () => false);
-    assert.ok(boxed.fraction > 0 && boxed.fraction < .2, 'never collapses onto the eye itself');
+    assert.ok(boxed.fraction === 0, 'falls back to the eye when every point behind it is obstructed');
 });
 
 test('without a reticle the target is whatever stands closest in front', () => {
@@ -155,6 +157,7 @@ test('switching views swaps the camera, shows the avatar and is remembered', () 
         view.cycle();
         assert.equal(view.mode, 'overhead');
         camera.rotation.x = .9;
+        game.playerSystem.settleLook(.05);
         view.update(.05);
         assert.equal(camera.rotation.x, 0, 'pitch is pinned level under the overhead camera');
         assert.ok(view.camera.position.y > camera.position.y + ZOOM.overhead.min - 1);
@@ -163,7 +166,8 @@ test('switching views swaps the camera, shows the avatar and is remembered', () 
         assert.equal(scene.activeCamera, camera);
         assert.equal(view.zoomBy(1), false);
         assert.equal(game.effects.firstPerson, true);
-        assert.equal(view.heldKind, null);
+        assert.equal(view.heldKind,game.effects.heldKind);
+        assert.equal(view.held.isEnabled(),false,'held gear follows the hidden avatar');
         assert.equal(view.setMode('sideways'), false);
 
         // A saved preference is restored on the next start.
@@ -262,9 +266,8 @@ test('a dodge covers a fixed distance, shrugs off blows and then needs a moment'
     const {engine, player, camera} = world();
     try {
         camera.position.set(0, 4, 0); camera.rotation.y = 0;
-        // Move the body the way the engine would: apply and clear the pending direction.
-        camera.inertia = .12;
-        const step = () => { player.update(); camera.position.addInPlace(camera.cameraDirection); camera.cameraDirection.scaleInPlace(camera.inertia); };
+        // PlayerSystem integrates velocity and advances the camera once.
+        const step = () => player.update();
         step();
         assert.equal(player.dodge(), true);
         player.takeDamage(40, 'a wolf');

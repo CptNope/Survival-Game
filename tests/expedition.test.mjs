@@ -1,3 +1,4 @@
+import {prepareMovement} from './player-fixture.mjs';
 // Regression tests for the expedition overhaul: tool-tiered gathering, new
 // gear, swimming, sleeping, regrowth, field notes, sky, settings and audio.
 import test from 'node:test';
@@ -350,33 +351,34 @@ function swimmer(depthBelowSurface) {
         health: 100, maxHealth: 100, slowDamage: 0,
         keys: {jump: false, descend: false, sprint: false}
     });
+    prepareMovement(player);
     return player;
 }
 
 test('on dry ground the player walks, and sprints while the key is held', () => {
     const player = swimmer(.2);
-    player.update();
+    player.update(1/60);
     assert.equal(player.moveSpeed, SPEED.walk);
-    assert.equal(player.camera.speed, keyboardSpeed(SPEED.walk, player.camera.inertia));
+    assert.equal(player.camera.inertia, 0);
     player.keys.sprint = true;
-    player.update();
+    player.update(1/60);
     assert.equal(player.moveSpeed, SPEED.sprint);
-    assert.equal(player.camera.speed, keyboardSpeed(SPEED.sprint, player.camera.inertia));
+    assert.equal(player.camera.inertia, 0);
     player.keys.sprint = false;
-    player.update();
+    player.update(1/60);
     assert.equal(player.moveSpeed, SPEED.walk);
 });
 
 test('shallows are waded, deep water is swum, and only diving costs oxygen', () => {
     const wader = swimmer(.8);
-    wader.update();
+    wader.update(1/60);
     assert.equal(wader.isSwimming, false);
     assert.equal(wader.camera.position.y, 2.2);
     assert.equal(wader.moveSpeed, SPEED.wade);
-    assert.equal(wader.camera.speed, keyboardSpeed(SPEED.wade, wader.camera.inertia));
+    assert.equal(wader.camera.inertia, 0);
 
     const player = swimmer(3);
-    for (let n = 0; n < 40; n++) player.update();
+    for (let n = 0; n < 40; n++) player.update(1/60);
     assert.equal(player.isSwimming, true);
     assert.equal(player.isUnderwater, false);
     assert.ok(Math.abs(player.camera.position.y - 1.35) < 1e-9, 'treads water with eyes above the surface');
@@ -384,13 +386,13 @@ test('shallows are waded, deep water is swum, and only diving costs oxygen', () 
     assert.equal(player.moveSpeed, SPEED.swim);
 
     player.keys.descend = true;
-    for (let n = 0; n < 30; n++) player.update();
+    for (let n = 0; n < 30; n++) player.update(1/60);
     assert.equal(player.isUnderwater, true);
     assert.ok(player.oxygenLevel < 100);
     assert.ok(player.camera.position.y >= -2 + .7 - 1e-9, 'cannot sink through the lake bed');
 
     player.keys.descend = false;
-    for (let n = 0; n < 80; n++) player.update();
+    for (let n = 0; n < 80; n++) player.update(1/60);
     assert.equal(player.isUnderwater, false);
     assert.ok(Math.abs(player.camera.position.y - 1.35) < 1e-9);
 
@@ -398,7 +400,7 @@ test('shallows are waded, deep water is swum, and only diving costs oxygen', () 
     player.keys.descend = true;
     player.oxygenLevel = 0;
     player.game.effects = {hurt() {}};
-    for (let n = 0; n < 12; n++) player.update();
+    for (let n = 0; n < 12; n++) player.update(1/60);
     assert.ok(player.health < 100);
     assert.equal(player.lastDamageCause, 'drowning');
 });

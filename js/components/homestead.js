@@ -1,3 +1,4 @@
+import { toolModel, poseFloat } from '../models/tools.js';
 import { FISHING, biteDelay, fishingCatch, CROPS, pickCrop, growth, growthStage, ripeIn, sanitizeBeds } from '../homestead.js';
 import { ITEMS } from '../resources.js';
 import { V, ellipsoid, branch, finish, seededRandom } from '../models/wilderness.js';
@@ -77,11 +78,7 @@ export class FishingSystem {
 
     showFloat(spot) {
         if (!this.float) {
-            const random = seededRandom(91);
-            this.float = finish(this.game.scene, [
-                ellipsoid(this.game.scene, 'float-top', V(0, .1, 0), V(.11, .13, .11), [.86, .16, .14], random),
-                ellipsoid(this.game.scene, 'float-base', V(0, -.02, 0), V(.11, .1, .11), [.93, .92, .86], random)
-            ], 'fishing-float');
+            this.float = toolModel(this.game.scene,'float','fishing-float');
             this.float.isPickable = false;
         }
         this.float.setEnabled(true);
@@ -100,7 +97,7 @@ export class FishingSystem {
         this.timer -= dt;
         const water = game.terrainSystem.waterHeight;
         if (this.state === 'waiting') {
-            this.float.position.y = water + Math.sin(this.clock * 2.2) * .03;
+            poseFloat(this.float,water,this.clock,false);
             if (this.timer <= 0) {
                 this.state = 'bite';
                 this.timer = FISHING.window;
@@ -108,7 +105,7 @@ export class FishingSystem {
             }
         } else {
             // The float is pulled under, hard.
-            this.float.position.y = water - .12 + Math.sin(this.clock * 26) * .05;
+            poseFloat(this.float,water,this.clock,true);
             if (this.timer <= 0) {
                 game.uiSystem?.showNotification?.('It got away');
                 this.stop();

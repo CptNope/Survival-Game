@@ -3,6 +3,8 @@
 // decides where it wants to go and when it attacks; every attack is
 // telegraphed by a wind-up so it can be read and dodged.
 import { CREATURES } from '../creatures.js';
+import { animateCavern, hasCreatureRig } from '../models/creatures.js';
+import { animateWoodland } from '../models/wilderness.js';
 import { GRID, cellOf, centreOf, isOpen, lineOfSight, resolveCircle } from '../dungeon.js';
 import { RAID_SIGHT } from '../raids.js';
 
@@ -164,7 +166,7 @@ export class CreatureAI {
             if (!animal.state || animal.state === 'roam') animal.state = 'chase';
         }
 
-        if (vx || vz || animal.knockX || animal.knockZ) this.move(animal, vx, vz, dt, layout, def);
+        const moved = (vx || vz || animal.knockX || animal.knockZ) && this.move(animal, vx, vz, dt, layout, def);
         if (hunting || animal.state === 'dash') animal.mesh.rotation.y = animal.state === 'dash' ? Math.atan2(animal.dashX, animal.dashZ) : face;
         else if (speed > 0) animal.mesh.rotation.y = animal.heading || 0;
 
@@ -174,7 +176,22 @@ export class CreatureAI {
         position.y = ground + hover;
         const windup = animal.state === 'windup' ? 1 - animal.timer / def.windup : 0;
         animal.mesh.rotation.x = animal.state === 'windup' ? -.32 * windup : animal.state === 'dash' ? .18 : 0;
-        if (def.brain === 'flyer') animal.mesh.scaling.x = 1 + Math.sin(animal.clock * 22) * .22;
+        if (hasCreatureRig(animal.kind)) {
+            animal.mesh.rotation.x = 0;
+            const duration = animal.kind === 'bat' ? .11 : animal.kind === 'warden' ? .38 : .19;
+            if (state === 'windup' && animal.state === 'recover') animal.poseRecovery = duration;
+            else animal.poseRecovery = Math.max(0, (animal.poseRecovery || 0) - dt);
+            const recovery = animal.state === 'recover' ? animal.poseRecovery / duration : 0;
+            const dash = animal.state === 'dash' ? 1 - animal.timer / .34 : null;
+            animateCavern(animal, dt, moved ? speed / animal.mesh.scaling.x : 0, windup, recovery, dash);
+        } else if (animal.kind === 'bear' || animal.kind === 'boar') {
+            animal.mesh.rotation.x = 0;
+            const recovery = animal.state === 'recover' && animal.wasWindingUp
+                ? Math.max(0, 1 - (def.cooldown - animal.timer) / .16) : 0;
+            animal.wasWindingUp = animal.state === 'windup' || recovery > 0;
+            animateWoodland(animal, dt, moved ? speed / animal.mesh.scaling.x : 0, windup, recovery);
+        }
+        else if (def.brain === 'flyer') animal.mesh.scaling.x = 1 + Math.sin(animal.clock * 22) * .22;
         else if (!def.hover && speed > 0) position.y += Math.abs(Math.sin(animal.clock * speed * 2.4)) * .07;
 
         // The boss calls for help once, at half health.

@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import BABYLON from 'babylonjs';
+import {FieldPass} from '../js/components/ground-batches.js';
 import { BODY, EYE, SOLIDS, isSolid, standOff, clearOf, withinReach } from '../js/solids.js';
 import { TerrainSystem, settle, CHUNK_BUDGET, CHUNK_BOX, chunkInView } from '../js/components/terrain.js';
 import { ModelPool } from '../js/models/pool.js';
@@ -233,7 +234,7 @@ test('the game itself is wired to all of this', () => {
     // The terrain installs its view shortcut as it is made, and the player checks for
     // anything built nearby at the top of every update.
     assert.match(read('js/components/terrain.js'), /this\.watchView\(\);\s+this\.warmModels\(\);/);
-    assert.match(read('js/components/player.js'), /update\(\) \{\s+const deltaTime = [^\n]+\n\s+this\.watchSolids\(/);
+    assert.match(read('js/components/player.js'), /update\(seconds=[^\n]+\{\s+const deltaTime\s*=\s*seconds\*60;\s+this\.watchSolids\(seconds\)/);
     // Wildlife originals are made up front, and legends' lairs take their turn like places do.
     assert.match(read('js/components/animals.js'), /this\.herd = new Herd\(game\.scene\);\s+this\.herd\.warm\(\)/);
     assert.match(read('js/components/legends.js'), /!this\.markers\.has\(legend\.id\) && game\.claimHeavy\?\.\(\) !== false/);
@@ -382,20 +383,22 @@ test('a chunk is the same built in pieces as built whole, and is on the map from
         assert.equal(inventory.harvestableObjects.length, whole.objects.length);
 
         const steps = terrain.chunkSteps(3, 1);
-        assert.equal(steps.length, 4);
-        assert.equal(terrain.chunkMap.has('3,1'), false, 'nothing happens until a step is run');
-        steps[0]();
+        assert.ok(steps.length>6);
+        assert.equal(terrain.chunkMap.has('3,1'), false);
+        while(!terrain.chunkMap.has('3,1'))steps.shift()();
         const part = terrain.chunkMap.get('3,1');
         assert.deepEqual([part.pending, part.objects.length, part.water.length, part.groundCover], [true, 0, 0, null]);
-        assert.ok(part.mesh.checkCollisions && part.mesh.isWorldMatrixFrozen, 'ground first, solid and settled');
+        assert.ok(!part.mesh.checkCollisions && part.mesh.isWorldMatrixFrozen && part.mesh.isPickable, 'frozen ground is picked directly and height sampled');
         assert.equal(terrain.recolorChunk(part), true, 'a half-built chunk can be repainted');
-        steps[1]();
+        steps.shift()(); // placement plan
+        steps.shift()(); // publish props
         assert.ok(part.objects.length > 4 && part.groundCover === null);
         assert.ok(part.objects.every(obj => inventory.harvestableObjects.includes(obj)));
-        steps[2]();
+        steps.shift()();
         assert.ok(part.groundCover);
         assert.equal(part.pending, true);
-        steps[3]();
+        steps.shift()();
+        assert.equal(steps.length,0);
         assert.equal(part.pending, undefined);
 
         // The same country comes out either way.
@@ -460,8 +463,7 @@ test('placed props are frozen in place, cheap to cull, and solid only as circles
         assert.equal(released, true);
     } finally { engine.dispose(); }
 });
-
-test('the queue builds one piece when time is short, a whole chunk when it is not, and never two', () => {
+test('the queue spreads streaming work across frames and never starts two chunks at once', () => {
     const {engine, terrain, claims} = country();
     try {
         assert.equal(CHUNK_BUDGET > 0 && CHUNK_BUDGET <= 6, true);
@@ -469,28 +471,36 @@ test('the queue builds one piece when time is short, a whole chunk when it is no
         assert.equal(claims.length, 0);
         terrain.queueChunk(1, 0); terrain.queueChunk(1, 1); terrain.queueChunk(1, 0);
         assert.equal(terrain.pendingChunks.length, 2, 'the same chunk is not queued twice');
-        // No time to spare: exactly one piece a frame.
-        const stages = [];
-        for (let frame = 0; frame < 4; frame++) {
-            assert.equal(terrain.processChunkQueue(0), true);
-            const chunk = terrain.chunkMap.get('1,0');
-            stages.push([Boolean(chunk.mesh), chunk.objects.length > 0, Boolean(chunk.groundCover), chunk.pending === true]);
+        const finish = (id,budget) => {
+            let ticks=0;
+            do {
+                assert.ok(++ticks<100,'chunk queue makes progress');
+                assert.equal(terrain.processChunkQueue(budget),true);
+            }while(!terrain.chunkMap.has(id)||terrain.chunkMap.get(id).pending);
+            return ticks;
+        };
+        assert.ok(terrain.processChunkQueue(0));
+        assert.ok(!terrain.chunkMap.has('1,0'),'no half-sampled ground');
+        const stages=[];
+        for(let frame=0;frame<80;frame++){
+            assert.equal(terrain.processChunkQueue(0),true);
+            const chunk=terrain.chunkMap.get('1,0');
+            if(!chunk)continue;
+            const stage=[Boolean(chunk.mesh),chunk.objects.length>0,Boolean(chunk.groundCover),chunk.pending===true];
+            if(String(stage)!==String(stages.at(-1)))stages.push(stage);
+            if(!chunk.pending){assert.equal(claims.length,frame+2);break}
         }
-        assert.deepEqual(stages, [[true, false, false, true], [true, true, false, true], [true, true, true, true], [true, true, true, false]]);
-        assert.equal(terrain.chunkMap.has('1,1'), false, 'the next waits its turn');
-        assert.equal(claims.length, 4, 'each of those frames was claimed as a busy one');
-        // All the time in the world: the next chunk is finished in one go, but only that one.
-        terrain.queueChunk(0, 1);
-        assert.equal(terrain.processChunkQueue(1e9), true);
-        assert.equal(terrain.chunkMap.get('1,1').pending, undefined);
-        assert.equal(terrain.chunkMap.has('0,1'), false, 'one whole chunk a frame at most');
-        terrain.processChunkQueue(1e9);
-        assert.ok(terrain.chunkMap.has('0,1'));
+        assert.deepEqual(stages, [[true,false,false,true],[true,true,false,true],[true,true,true,true],[true,true,true,false]]);
+        assert.equal(terrain.chunkMap.has('1,1'),false);
+        terrain.queueChunk(0,1);
+        assert.ok(finish('1,1',1e9)>1,'expensive stages still run separately');
+        assert.equal(terrain.chunkMap.has('0,1'),false);
+        finish('0,1',1e9);
         // A queued chunk that is out of range by the time its turn comes is dropped.
         terrain.queueChunk(2, 2); terrain.queueChunk(-1, 0);
         terrain.currentChunkX = -3;
         assert.equal(terrain.beyond(2, 2), true);
-        terrain.processChunkQueue(1e9);
+        finish('-1,0',1e9);
         assert.deepEqual([terrain.chunkMap.has('2,2'), terrain.chunkMap.has('-1,0')], [false, true]);
         assert.equal(terrain.pendingChunks.length, 0);
         // A chunk begun is finished even if the player has since moved on.
@@ -498,7 +508,7 @@ test('the queue builds one piece when time is short, a whole chunk when it is no
         terrain.queueChunk(2, 0);
         terrain.processChunkQueue(0);
         terrain.currentChunkX = 9;
-        for (let frame = 0; frame < 3; frame++) terrain.processChunkQueue(0);
+        finish('2,0',0);
         assert.equal(terrain.chunkMap.get('2,0').pending, undefined);
     } finally { engine.dispose(); }
 });
@@ -535,14 +545,14 @@ test('crossing a border lets distant chunks go one a frame, and never one half b
         terrain.pendingChunks.length = 0; terrain.pendingChunkKeys.clear();
         while (terrain.building) terrain.processChunkQueue(0);   // Whatever was under way is finished.
         terrain.queueChunk(0, 2);
-        terrain.processChunkQueue(0);
+        for(let i=0;i<40&&!terrain.chunkMap.has('0,2');i++)terrain.processChunkQueue(0);
         assert.equal(terrain.chunkMap.get('0,2').pending, true);
         terrain.currentChunkZ = -3;
         terrain.unloading = ['0,2'];
         terrain.processChunkQueue(0);
         assert.equal(terrain.chunkMap.has('0,2'), true, 'it is finished first');
         assert.deepEqual(terrain.unloading, ['0,2']);
-        for (let frame = 0; frame < 6 && terrain.chunkMap.has('0,2'); frame++) terrain.processChunkQueue(0);
+        for (let frame = 0; frame < 64 && terrain.chunkMap.has('0,2'); frame++) terrain.processChunkQueue(0);
         assert.equal(terrain.chunkMap.has('0,2'), false, 'then let go');
         // Unloading by hand: gone from the map, and harmless to ask for twice.
         assert.equal(terrain.unloadChunk('1,0'), true);
@@ -550,12 +560,12 @@ test('crossing a border lets distant chunks go one a frame, and never one half b
         assert.equal(scene.meshes.filter(mesh => /^terrain_1_0$/.test(mesh.name)).length, 0);
         // Regrowth leaves a chunk whose props are not planted yet to plant its own.
         const steps = terrain.chunkSteps(3, 3);
-        steps[0]();
+        while(!terrain.chunkMap.has('3,3'))steps.shift()();
         terrain.harvestedIds.add('3,3:tree:0'); terrain.harvestedOn.set('3,3:tree:0', 1);
         const before = inventory.harvestableObjects.length;
         terrain.regrow(99);
         assert.equal(inventory.harvestableObjects.length, before, 'nothing planted early');
-        steps[1]();
+        for(const step of steps)step();
         const ids = terrain.chunkMap.get('3,3').objects.map(obj => obj.resourceId);
         assert.equal(new Set(ids).size, ids.length, 'and nothing planted twice');
     } finally { engine.dispose(); }
@@ -625,6 +635,9 @@ test('skipping chunks out of view never changes what is drawn', () => {
         camera.minZ = .1; camera.maxZ = 400;
         scene.activeCamera = camera;
         const everything = scene.getActiveMeshCandidates.bind(scene);
+        terrain.propGroups=[];
+        terrain.grassGroups=new Map();
+        terrain.fieldPass=new FieldPass(scene);
         terrain.watchView();
         const watched = scene.getActiveMeshCandidates;
         for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) terrain.generateChunk(x, z);
@@ -656,8 +669,14 @@ test('skipping chunks out of view never changes what is drawn', () => {
             camera.rotation.set([0, -.6, .9, 1.45, -1.2][step % 5], step * .83, 0);
             scene.getActiveMeshCandidates = watched;
             scene.render();
-            const quick = active(), asked = scene.getActiveMeshCandidates().length;
-            scene.getActiveMeshCandidates = everything;
+            const quick = new Set([...active()].filter(m=>!m.renderBatch)), asked=scene.getActiveMeshCandidates().length;
+            for(const group of terrain.propGroups)for(const m of group.members)quick.add(m);
+            for(const group of terrain.grassGroups.values())for(const m of group.tiles)quick.add(m);
+            for(const {mesh} of terrain.chunkMap.values())if(terrain.nearGround.mesh.isVisible && (terrain.nearGround.previous & mesh.groundSlot.bit))quick.add(mesh);
+            scene.getActiveMeshCandidates = () => {
+                const data=everything().data.filter(m=>!m.renderBatch);
+                return {data,length:data.length};
+            };
             scene.render();
             const full = active(), planes = scene.frustumPlanes;
             for (const mesh of quick) assert.ok(full.has(mesh), `pose ${step}: ${mesh.name} drawn only the quick way`);
@@ -723,7 +742,7 @@ test('deer, rabbits and wolves are copies of a few originals, each its own anima
         const a = herd.spawn('deer', 4), b = herd.spawn('deer', 4 + LOOKS), c = herd.spawn('deer', 5);
         assert.equal(scene.geometries.length, geometries, 'three more deer, no new geometry');
         assert.ok(a.mesh.isEnabled() && a.mesh !== b.mesh);
-        const bodies = [a, b, c].map(deer => deer.mesh.getChildMeshes(true)[0]);
+        const bodies = [a.mesh,b.mesh,c.mesh];
         assert.equal(bodies[0].geometry, bodies[1].geometry, 'the same look shares its shape');
         assert.notEqual(bodies[0].geometry, bodies[2].geometry, 'another look has another');
         assert.equal(bodies[0].material, bodies[1].material, 'and its materials');
@@ -732,24 +751,24 @@ test('deer, rabbits and wolves are copies of a few originals, each its own anima
         assert.equal(scene.materials.length, materials, 'a copy neither adds a material nor takes one away');
         // Four legs each, its own, in the builder's order.
         assert.equal(a.legs.length, 4);
-        assert.deepEqual(a.mesh.metadata.legs, a.legs);
+        assert.deepEqual(a.mesh.skeleton.bones.slice(1,5),a.legs);
         assert.equal(a.mesh.metadata.model, 'deer');
-        assert.ok(a.legs.every(leg => leg.parent === a.mesh && !b.legs.includes(leg)));
+        assert.ok(a.legs.every(leg => leg.getSkeleton()===a.mesh.skeleton && !b.legs.includes(leg)));
         const original = herd.original('deer', 4 % LOOKS);
         assert.deepEqual(a.legs.map(leg => leg.position.asArray()), original.legs.map(leg => leg.position.asArray()));
-        a.legs[0].rotation.x = .5;
-        assert.equal(b.legs[0].rotation.x, 0, 'one deer walking does not move another\'s legs');
-        assert.equal(original.legs[0].rotation.x, 0);
+        a.legs[0].setRotation(new BABYLON.Vector3(.5,0,0));
+        assert.equal(Math.abs(b.legs[0].rotation.x), 0, 'one deer walking does not move another\'s legs');
+        assert.equal(Math.abs(original.legs[0].rotation.x), 0);
         // Killing one, the way the game does (materials and all), leaves the rest alone.
-        const legMaterial = b.legs[0].getChildMeshes(true)[0].material;
+        const rig=a.mesh.skeleton;
         a.mesh.dispose(false, true);
-        assert.ok(a.mesh.isDisposed() && a.legs.every(leg => leg.isDisposed()) && !b.mesh.isDisposed());
-        assert.ok(scene.materials.includes(bodies[1].material) && scene.materials.includes(legMaterial), 'the shared materials survive, legs\' too');
+        assert.ok(a.mesh.isDisposed() && !scene.skeletons.includes(rig) && !b.mesh.isDisposed());
+        assert.ok(scene.materials.includes(bodies[1].material),'shared skin survives');
         assert.ok(!bodies[1].geometry.isDisposed(), 'and the shared shape');
         assert.ok(bodies[1].getTotalVertices() > 100);
-        // Wolves and rabbits are single meshes with no legs to swing.
+        // Wolves and rabbits also get independent skeletons.
         const wolf = herd.spawn('wolf', 2), rabbit = herd.spawn('rabbit', -9);
-        assert.deepEqual([wolf.legs.length, rabbit.legs.length], [0, 0]);
+        assert.deepEqual([wolf.legs.length,rabbit.legs.length],[4,4]);
         assert.equal(wolf.mesh.metadata.model, 'wolf');
         assert.ok(wolf.mesh.getTotalVertices() > 100 && rabbit.mesh.getTotalVertices() > 50);
         assert.equal(herd.spawn('wolf', 2).mesh.geometry, wolf.mesh.geometry);
@@ -787,24 +806,27 @@ test('deer, rabbits and wolves are copies of a few originals, each its own anima
 test('every lighting combination is drawn once behind the loading screen, then put back', () => {
     const light = on => ({on, isEnabled() { return this.on; }, setEnabled(v) { this.on = v; }});
     const seen = [];
-    const game = Object.create(SurvivalGame.prototype);
+    const makeGame=()=>Object.assign(Object.create(SurvivalGame.prototype),{
+        viewSystem:{mode:'first',body:{rotation:{y:0}},setMode(mode){this.mode=mode},update(){}},
+        pickTarget(){}
+    });
+    const game = makeGame();
     const torch = light(false), fire = light(false), sun = {shadowEnabled: true};
     Object.assign(game, {effects: {torchLight: torch, fireLight: fire}, sunLight: sun, quality: {choice: 'auto'},
         scene: {render() { seen.push([torch.on, fire.on, sun.shadowEnabled].map(Number).join('')); }}});
-    assert.equal(game.warmShaders(), 5);
-    assert.deepEqual(seen, ['101', '011', '000', '100', '010'], 'torch, fire, no shadows, and each light without shadows');
+    assert.equal(game.warmShaders(),11);
+    assert.deepEqual(seen, ['101','011','000','100','010',...Array(6).fill('001')],'lighting variants then camera passes');
     assert.deepEqual([torch.on, fire.on, sun.shadowEnabled], [false, false, true], 'left as it was found');
     assert.equal(game.warmShaders(), 0, 'once is enough');
-    assert.equal(seen.length, 5);
-    // A fixed setting never changes its shadows, so only the lights are drawn.
-    const fixed = Object.create(SurvivalGame.prototype);
+    assert.equal(seen.length,11);
+    const fixed=makeGame();
     const t2 = light(true), f2 = light(false), s2 = {shadowEnabled: false};
     let frames = 0;
     Object.assign(fixed, {effects: {torchLight: t2, fireLight: f2}, sunLight: s2, quality: {choice: 'low'}, scene: {render() { frames++; }}});
-    assert.equal(fixed.warmShaders(), 2);
+    assert.equal(fixed.warmShaders(),8);
     assert.deepEqual([t2.on, f2.on, s2.shadowEnabled], [true, false, false]);
     // A draw that fails stops the warm-up and still puts everything back.
-    const broken = Object.create(SurvivalGame.prototype);
+    const broken=makeGame();
     const t3 = light(false), f3 = light(false), s3 = {shadowEnabled: true}, warn = console.warn;
     Object.assign(broken, {effects: {torchLight: t3, fireLight: f3}, sunLight: s3, quality: {choice: 'auto'}, scene: {render() { throw new Error('lost context'); }}});
     console.warn = () => {};

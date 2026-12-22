@@ -122,14 +122,14 @@ test('the three pieces are built to size, and a chest no longer has a campfire i
         assert.ok(size(palisade).wide > 3.9 && size(palisade).wide < 4.5 && size(palisade).tall > 2.4 && size(palisade).deep < 1, 'a palisade fills its four metres');
         assert.ok(close(size(palisade).wide / 2, PALISADE.half, .3), 'and blocks about as much as it looks like it does');
         assert.ok(size(watchfire).tall > 2.2 && size(watchfire).wide < 2.2, 'a watch fire stands head high');
-        assert.equal(palisade.checkCollisions, true, 'you cannot walk through a palisade either');
+        assert.equal(palisade.getChildMeshes().some(m => m.checkCollisions && !m.isVisible), true, 'you cannot walk through a palisade either');
         assert.equal(spikes.checkCollisions, false);
         assert.equal(watchfire.checkCollisions, false);
         for (const mesh of [spikes, palisade, watchfire]) assert.equal(mesh.isPickable, false);
         // Every piece used to get the campfire's stones, logs and coals unless it was a shelter, floor, wall or roof.
         const fire = made('fire'), chest = made('chest'), garden = made('garden');
-        assert.ok(chest.getTotalVertices() < fire.getTotalVertices() / 2, 'a chest is a box');
-        assert.ok(garden.getTotalVertices() < fire.getTotalVertices() / 2, 'a garden bed is a frame of soil');
+        assert.equal(chest.getTotalIndices()/3,2568,'chest geometry only');
+        assert.equal(garden.getTotalIndices()/3,3346,'garden geometry only');
         assert.ok(size(chest).wide < 1.7, 'with no ring of stones sticking out of it');
         assert.ok(size(fire).wide > 2);
     } finally { engine.dispose(); }

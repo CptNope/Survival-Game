@@ -5,7 +5,7 @@ import {
     CELL, GRID, FLOORS, dungeonsNear, dungeonEpoch, daysUntilReset, floorSeed, generateFloor,
     flowField, cellOf, centreOf, isOpen, lineOfSight, resolveCircle, themeFor, trapState, THEMES
 } from '../dungeon.js';
-import { createEntranceModel, createChestModel, createBrazierModel, createStairsModel, createTrapModel, createShrineModel } from '../models/creatures.js';
+import { createEntranceModel, createChestModel, poseChest, createBrazierModel, createStairsModel, createTrapModel, createShrineModel } from '../models/creatures.js';
 import { BOONS, SHRINE_BOONS } from './buffs.js';
 import { seededRandom } from '../models/wilderness.js';
 
@@ -25,6 +25,7 @@ export class DungeonSystem {
         this.floorY = DUNGEON_DEPTH;
         this.ceiling = CEILING;
         this.explored = new Uint8Array(GRID * GRID);
+        this.mapRevision = 0;
         this.entrances = new Map();
         this.found = new Set();
         this.runs = {}; // site id -> {epoch, opened: [chest keys], cleared, deepest}
@@ -208,10 +209,21 @@ export class DungeonSystem {
         this.markers.push({kind: 'up', ...place(createStairsModel(game.scene, 'up'), layout.start)});
         if (!layout.boss) this.markers.push({kind: 'down', ...place(createStairsModel(game.scene, 'down'), layout.exit)});
 
-        layout.braziers.forEach((cell, n) => {
-            const centre = place(createBrazierModel(game.scene), cell);
-            this.braziers.push({id: `brazier:${floor}:${n}`, type: 'fire', x: centre.x, y: y + .8, z: centre.z});
-        });
+        // One static GPU instance buffer per floor. Keep individual fire
+        // positions so the nearest flames still light the room and make sound.
+        if (layout.braziers.length) {
+            const batch = createBrazierModel(game.scene);
+            const matrices = new Float32Array(layout.braziers.length * 16);
+            layout.braziers.forEach((cell, n) => {
+                const centre = centreOf(layout, cell.x, cell.y);
+                BABYLON.Matrix.Translation(centre.x, y, centre.z).copyToArray(matrices, n * 16);
+                this.braziers.push({id: `brazier:${floor}:${n}`, type: 'fire', x: centre.x, y: y + .8, z: centre.z});
+            });
+            batch.isPickable = false;
+            batch.thinInstanceSetBuffer('matrix', matrices, 16, true);
+            batch.freezeWorldMatrix();
+            this.props.push(batch);
+        }
         layout.chests.forEach((cell, n) => {
             const key = `${floor}:${n}`, opened = run.opened.includes(key), boss = cell.tier === 'boss';
             // A mimic that has already been woken leaves no chest behind.
@@ -346,6 +358,7 @@ export class DungeonSystem {
 
     // --- Running a floor ----------------------------------------------------
     reveal() {
+        this.mapRevision++;
         const layout = this.layout, position = this.game.playerSystem.camera.position;
         const here = cellOf(layout, position.x, position.z);
         for (let j = here.y - 4; j <= here.y + 4; j++) for (let i = here.x - 4; i <= here.x + 4; i++) {
@@ -365,6 +378,13 @@ export class DungeonSystem {
         }
         const camera = game.playerSystem.camera, layout = this.layout;
         this.time += dt;
+        if (this.shrine && !this.shrine.used) this.shrine.mesh.metadata.rune.rotation.y = this.time * 1.3;
+        for (const chest of this.chests) {
+            if (chest.opening > 0) {
+                chest.opening = Math.max(0, chest.opening - dt);
+                poseChest(chest.mesh, 1 - chest.opening / .65);
+            }
+        }
         this.updateTraps();
         const fixed = resolveCircle(layout, camera.position.x, camera.position.z, PLAYER_RADIUS);
         camera.position.x = fixed.x; camera.position.z = fixed.z;
@@ -421,10 +441,7 @@ export class DungeonSystem {
             game.uiSystem?.showNotification?.('The chest lunges at you: a mimic!');
             return true;
         }
-        chest.mesh.dispose(false, true);
-        chest.mesh = createChestModel(game.scene, chest.boss, true);
-        chest.mesh.position.copyFrom(position); chest.mesh.rotation.y = rotation; chest.mesh.isPickable = false;
-        if (index >= 0) this.props[index] = chest.mesh; else this.props.push(chest.mesh);
+        chest.opening = .65;
 
         // Gear spills out around the chest; supplies go straight into the pack.
         const pieces = chest.boss ? 2 : 1 + (Math.random() < .3 ? 1 : 0);

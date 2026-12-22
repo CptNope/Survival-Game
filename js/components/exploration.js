@@ -1,3 +1,4 @@
+import { campMesh, keepCollision } from '../models/camp.js';
 // Deterministic landmarks, zero-extra-draw-call dirt trails and discovery rewards.
 // Intentionally independent of external assets, save data, and physics middleware.
 import { seededRandom } from '../models/wilderness.js';
@@ -80,31 +81,79 @@ export function distanceToSegment(x, z, a, b) {
 }
 
 const ORIGIN = Object.freeze({x: 0, z: 0}), JUNCTION = {x: 0, z: 0};
+const SPUR_WIDTH = 1.65;
+// Distance to the nearest path for feathering the visible edge. Keep the
+// original hard footprint for resource placement and saved worlds.
+export function trailDistance(x,z) {
+    const cx=Math.floor(x/SITE_SPACING), cz=Math.floor(z/SITE_SPACING);
+    const gx=(cx+.5)*SITE_SPACING, gz=(cz+.5)*SITE_SPACING;
+    let d=Math.min(Math.abs(x-gx), Math.abs(z-gz));
+    if (Math.abs(x)<SITE_SPACING && Math.abs(z)<SITE_SPACING) {
+        for (const site of STARTER_SITES) d=Math.min(d,distanceToSegment(x,z,ORIGIN,site));
+    }
+    const site=landmarkForCell(cx,cz);
+    if (site) {
+        const dx=Math.max(0,Math.min(gx,site.x)-x,x-Math.max(gx,site.x));
+        d=Math.min(d,Math.hypot(dx,z-site.z));
+    }
+    return d;
+}
+
 export function isTrailAt(x, z) {
     // Two networks of narrow trails intersect every 96 world units.
     const gridX = (Math.round(x / SITE_SPACING - .5) + .5) * SITE_SPACING;
     const gridZ = (Math.round(z / SITE_SPACING - .5) + .5) * SITE_SPACING;
     if (Math.abs(x - gridX) < 1.55 || Math.abs(z - gridZ) < 1.55) return true;
 
-    for (const site of STARTER_SITES) {
-        if (distanceToSegment(x, z, ORIGIN, site) < 1.65) return true;
-    }
-
-    // Spur trails lead from each remote location to its nearest grid trail.
-    // Local cell lookup avoids iterating the whole infinite world.
-    const cellX = Math.floor(x / SITE_SPACING), cellZ = Math.floor(z / SITE_SPACING);
-    for (let cx = cellX - 1; cx <= cellX + 1; cx++) {
-        for (let cz = cellZ - 1; cz <= cellZ + 1; cz++) {
-            const site = landmarkForCell(cx, cz);
-            if (!site) continue;
-            JUNCTION.x = (cx + .5) * SITE_SPACING; JUNCTION.z = site.z;
-            if (distanceToSegment(x, z, site, JUNCTION) < 1.65) return true;
+    if (Math.abs(x) < SITE_SPACING && Math.abs(z) < SITE_SPACING) {
+        for (const site of STARTER_SITES) {
+            if (distanceToSegment(x, z, ORIGIN, site) < SPUR_WIDTH) return true;
         }
     }
-    return false;
+
+    // A site's most extreme dry-ground fallback is 14 m inside its cell.
+    // The entire horizontal spur to the centre line stays in that cell,
+    // including its 1.65 m margins. No neighbouring spur can reach here.
+    const cellX = Math.floor(x / SITE_SPACING), cellZ = Math.floor(z / SITE_SPACING);
+    const site = landmarkForCell(cellX, cellZ);
+    if (!site || Math.abs(z - site.z) >= SPUR_WIDTH) return false;
+    JUNCTION.x = (cellX + .5) * SITE_SPACING; JUNCTION.z = site.z;
+    return distanceToSegment(x, z, site, JUNCTION) < SPUR_WIDTH;
 }
 
+// All landmark layouts are fixed in local coordinates. Retain their vertex data
+// across chunk unloads so revisiting a site doesn't assemble every piece again.
+const campLayouts = new Map();
 function createLandmarkMesh(scene, site, terrain, material) {
+    const cached = campLayouts.get(site.type);
+    let model, hull;
+    if (cached) {
+        model = new BABYLON.Mesh(site.type, scene);
+        hull = new BABYLON.Mesh('collision', scene);
+        cached.visible.applyToMesh(model);
+        cached.collision.applyToMesh(hull);
+    } else {
+        ({model, hull} = assembleLandmark(scene, site));
+        if (model && hull) {
+            campLayouts.set(site.type, {
+                visible: BABYLON.VertexData.ExtractFromMesh(model),
+                collision: BABYLON.VertexData.ExtractFromMesh(hull)
+            });
+        }
+    }
+    if (!model) return null;
+    model.name = 'landmark:' + site.id;
+    model.position.set(site.x, terrain.getPerlinHeight(site.x, site.z), site.z);
+    model.material = material;
+    if (hull) keepCollision(model, hull);
+    else model.checkCollisions = true;
+    model.isPickable = false;
+    model.receiveShadows = false;
+    model.metadata = {landmark: site.id};
+    return model;
+}
+
+function assembleLandmark(scene, site) {
     const parts = [];
     const colors = {
         wood: [.33, .23, .14], dark: [.19, .17, .13], linen: [.56, .49, .35],
@@ -177,16 +226,21 @@ function createLandmarkMesh(scene, site, terrain, material) {
         stone(0, 1.2, 0, .58, 'treasure');
     }
 
-    const model = BABYLON.Mesh.MergeMeshes(parts, true, true);
-    if (!model) return null;
-    model.name = 'landmark:' + site.id;
-    model.position.set(site.x, terrain.getPerlinHeight(site.x, site.z), site.z);
-    model.material = material;
-    model.checkCollisions = true;
-    model.isPickable = false;
-    model.receiveShadows = false;
-    model.metadata = {landmark: site.id};
-    return model;
+    // Keep the original footprint even at the irregular edges of the ruins.
+    const hull = BABYLON.Mesh.MergeMeshes(parts, true, true);
+    const kind = {camp:'landCamp', shelter:'landShelter', ruin:'landRuin', circle:'landCircle'}[site.type];
+    const model = campMesh(scene,kind);
+    if (site.type !== 'camp' && site.type !== 'shelter') return {model,hull};
+    const fire = site.type === 'camp';
+    const prop = campMesh(scene,fire ? 'fire' : 'hide');
+    if (fire) {
+        prop.scaling.setAll(.88);
+        prop.position.set(2.3,0,.3);
+    }
+    // Stay on the same index format (and shader) as ruins and circles.
+    // A separate 32-bit effect was recompiled after the last camp streamed out.
+    const needs32=model.getTotalVertices()+prop.getTotalVertices()>=65536;
+    return {model:BABYLON.Mesh.MergeMeshes([model,prop],true,needs32),hull};
 }
 
 export class ExplorationSystem {
@@ -196,6 +250,14 @@ export class ExplorationSystem {
         this.discovered = new Set();
         this.lastUpdate = 0;
         this.nearest = null;
+    }
+
+    // Prime any layouts beyond the starting area behind the loading screen.
+    warmSites() {
+        for(const type of SITE_TYPES) if(!campLayouts.has(type)) {
+            const mesh=createLandmarkMesh(this.game.scene,{type,x:0,z:0,id:type},this.terrain,this.material);
+            mesh?.dispose(false,false);
+        }
     }
 
     attachWorld(terrain) {
@@ -209,15 +271,27 @@ export class ExplorationSystem {
         }
     }
 
+    trailDistance(x,z) { return trailDistance(x,z); }
     isTrail(x, z) { return isTrailAt(x, z); }
 
     isClearing(x, z) {
-        return landmarksNear(x, z, 16).some(site =>
-            Math.hypot(site.x - x, site.z - z) < 8) || isTrailAt(x, z)
-            // Dungeon entrances keep their doorstep clear as well.
-            || dungeonsNear(x, z, 9).length > 0
-            // And so do watchtowers, waystones, dens and havens.
-            || Boolean(this.game.pois?.isClearing(x, z));
+        if (isTrailAt(x, z)) return true;
+        // Consecutive placements usually belong to the same patch. Query
+        // once around its centre, then keep the original exact radii below.
+        const cx = Math.round(x / 32) * 32, cz = Math.round(z / 32) * 32;
+        let area = this.clearingArea;
+        if (!area || area.cx !== cx || area.cz !== cz) {
+            const reach = Math.SQRT2 * 16;
+            area = this.clearingArea = {cx, cz,
+                landmarks: landmarksNear(cx, cz, reach + 8),
+                doors: dungeonsNear(cx, cz, reach + 9),
+                places: this.game.pois?.placesNear?.(cx, cz, reach + 11)};
+        }
+        for (const site of area.landmarks) if (Math.hypot(site.x - x, site.z - z) < 8) return true;
+        for (const site of area.doors) if (Math.hypot(site.x - x, site.z - z) <= 9) return true;
+        if (!area.places) return Boolean(this.game.pois?.isClearing(x, z));
+        for (const site of area.places) if (Math.hypot(site.x - x, site.z - z) <= 11) return true;
+        return false;
     }
 
     populateChunk(cx, cz, chunk) {

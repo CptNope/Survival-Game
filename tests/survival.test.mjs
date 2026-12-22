@@ -98,7 +98,8 @@ test('building spends materials only on valid placement and streams one merged s
         assert.equal(inv.wood,0);assert.equal(inv.planks,0);assert.equal(inv.fiber,0);
         assert.equal(build.structures.length,1);
         assert.equal(build.meshes.size,1);
-        assert.equal(scene.meshes.length,1);
+        assert.equal(scene.meshes.filter(m=>m.isVisible).length,1);
+ assert.ok(scene.meshes.some(m=>!m.isVisible&&m.checkCollisions));
         assert.equal(build.place('shelter'),false);
         assert.equal(build.isProtected(new BABYLON.Vector3(0,4,0)),true);
         game.playerSystem.camera.position.x=1000;

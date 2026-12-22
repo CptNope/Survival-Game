@@ -1,7 +1,12 @@
-// Procedural sound: every effect and ambience layer is synthesised with the
-// Web Audio API. No audio files are downloaded, so the game stays small and
-// fully playable offline. Without Web Audio (or before the first click, when
-// browsers keep audio locked) every method is a silent no-op.
+// The forest pack is optional. Synth voices cover startup, missing files and
+// browsers without MP3 decoding. Both paths use the same volume and mute bus.
+const FOREST = Object.freeze({
+    growl: .45, howl: .28, roar: .48, bird: .13, thunder: .58,
+    chop: .65, timber: .6, mine: .52, stairs: .38
+});
+const DUNGEON = Object.freeze({
+    chest: .56, shrine: .35, drip: .12, rattle: .38, trap: .43
+});
 
 // name -> list of voices. Tone: {f, to, type, d, g, at}. Noise: {n: filter Hz, q, hp, d, g, at}.
 export const SOUNDS = Object.freeze({
@@ -73,6 +78,8 @@ export class AudioSystem {
         this.context = null;
         this.master = null;
         this.noiseBuffer = null;
+        this.samples = new Map();
+        this.loading = new Set();
         this.layers = {};
         this.fireTimer = 0;
         this.birdTimer = 4;
@@ -99,6 +106,7 @@ export class AudioSystem {
                 const data = this.noiseBuffer.getChannelData(0);
                 for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
                 this.startAmbience();
+                if (!this.muted) this.loadPack(FOREST);
             }
             if (this.context.state === 'suspended') this.context.resume();
             return true;
@@ -113,7 +121,25 @@ export class AudioSystem {
         this.volume = Math.max(0, Math.min(1, Number(value) || 0));
         this.applyVolume();
     }
-    setMuted(value) { this.muted = Boolean(value); this.applyVolume(); }
+    setMuted(value) {
+        this.muted = Boolean(value);
+        this.applyVolume();
+        if (!this.muted && this.context) this.loadPack(FOREST);
+    }
+    loadPack(pack) {
+        if (this.loading.has(pack) || typeof this.context?.decodeAudioData !== 'function' || typeof fetch !== 'function') return;
+        this.loading.add(pack);
+        const ctx = this.context;
+        for (const name of Object.keys(pack)) {
+            const url = new URL('../../audio/' + name + '.mp3', import.meta.url);
+            fetch(url).then(response => {
+                if (!response.ok) throw new Error('Missing sample');
+                return response.arrayBuffer();
+            }).then(bytes => ctx.decodeAudioData(bytes))
+                .then(buffer => this.samples.set(name, buffer))
+                .catch(() => {}); // Use this effect's existing synth voice.
+        }
+    }
     applyVolume() {
         if (this.master) this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.context.currentTime, .05);
     }
@@ -127,6 +153,18 @@ export class AudioSystem {
         try {
             // A little pitch drift keeps repeated swings from sounding mechanical.
             const drift = pitch * (.94 + Math.random() * .12);
+            const buffer = this.samples.get(name);
+            if (buffer) {
+                const source = this.context.createBufferSource();
+                const gain = this.context.createGain();
+                source.buffer = buffer;
+                source.playbackRate.value = drift;
+                gain.gain.value = volume * (FOREST[name] ?? DUNGEON[name]);
+                source.connect(gain);
+                gain.connect(this.master);
+                source.start();
+                return true;
+            }
             for (const voice of voices) this.voice(voice, volume, drift);
             return true;
         } catch { return false; }
@@ -204,6 +242,7 @@ export class AudioSystem {
     // Called a few times a second with the state of the world around the player.
     update(dt, world) {
         if (!this.context || this.context.state !== 'running') return;
+        if (world.underground && !this.muted) this.loadPack(DUNGEON);
         // Underground there is no weather to hear: a low draught and dripping water.
         if (world.underground) world = {...world, weather: 'clear', night: true};
         const rain = world.weather === 'storm' ? .2 : world.weather === 'rain' ? .11 : 0;

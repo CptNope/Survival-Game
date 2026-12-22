@@ -39,3 +39,22 @@ export function frameStep(unitsPerSecond, seconds, inertia = 0) {
     const time = Math.min(Math.max(Number.isFinite(seconds) ? seconds : 0, 0), MAX_STEP_SECONDS);
     return Math.min(unitsPerSecond * time, MAX_STEP_UNITS) * share(inertia);
 }
+
+// A render callback may start late even when frames reach the display evenly.
+// Sample the document's animation clock once per render. It follows the screen
+// refresh interval, including variable refresh, without guessing the frame rate.
+export function motionSeconds(stamp, previous, elapsedMs) {
+    const delta = Number.isFinite(stamp) && Number.isFinite(previous) && stamp > previous
+        ? stamp - previous : elapsedMs;
+    return Math.min(MAX_STEP_SECONDS,Math.max(0,Number.isFinite(delta) ? delta*.001 : 0));
+}
+
+// Unapplied angle after a frame of constant angular input. Integrating the
+// exponential over the whole interval keeps the same response at 30-144 Hz.
+// Limit lag on fast flicks and never interpolate a teleport or restored aim.
+export function lookRemainder(previous, change, seconds) {
+    if (!(seconds>0) || Math.abs(change)>.35) return 0;
+    const t=seconds/.012, decay=Math.exp(-t);
+    const residual=previous*decay+change*(1-decay)/t;
+    return Math.abs(residual)<1e-7 ? 0 : Math.max(-.024,Math.min(.024,residual));
+}

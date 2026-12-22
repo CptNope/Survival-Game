@@ -1,10 +1,14 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wilderness model workshop</title><style>
-*{box-sizing:border-box}body{margin:0;background:#142321;color:#e5e9db;font:14px system-ui}canvas{display:block;width:100vw;height:100vh;touch-action:none}header{position:absolute;top:30px;left:36px;pointer-events:none}small{letter-spacing:3px;color:#a5bc91;font-size:10px}h1{font-weight:500;font-size:32px;margin:10px 0}p{color:#b4c0b1;font-size:12px}nav{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);display:flex;gap:8px}button{border:1px solid #6f8468;background:#1c3029;color:#e6eddf;padding:12px 20px;border-radius:6px;cursor:pointer}button:hover,button.active{background:#bdd18c;color:#19291f}a{color:#bdd18c;position:absolute;right:30px;top:36px}#status{position:absolute;bottom:90px;left:0;right:0;text-align:center;color:#b2bea9;font-size:12px}
-</style><script src="https://cdn.babylonjs.com/babylon.js"></script><canvas id="canvas"></canvas><header><small>THE WILDS / ASSET WORKSHOP</small><h1>A wilderness with character.</h1><p>Drag to orbit · Scroll to zoom · Choose a model below</p></header><a style="right:180px" href="resources.html">Resource guide</a><a href="./">Play the game →</a><div id="status">Layered foliage · Matte stone · Animated wildlife</div><nav><button data-view="all" class="active">Collection</button><button data-view="pine">Pine</button><button data-view="oak">Oak</button><button data-view="rock">Boulders</button><button data-view="deer">Deer</button></nav><script type="module">
-import {createTreeModel,createRockModel,createDeerModel,animateDeer} from './js/models/wilderness.js';
+*{box-sizing:border-box}body{margin:0;background:#142321;color:#e5e9db;font:14px system-ui}canvas{display:block;width:100vw;height:100vh;touch-action:none}header{position:absolute;top:30px;left:36px;pointer-events:none}small{letter-spacing:3px;color:#a5bc91;font-size:10px}h1{font-weight:500;font-size:32px;margin:10px 0}p{color:#b4c0b1;font-size:12px}nav{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);display:flex;gap:8px}button{border:1px solid #6f8468;background:#1c3029;color:#e6eddf;padding:11px 16px;border-radius:6px;cursor:pointer}button:hover,button.active{background:#bdd18c;color:#19291f}a{color:#bdd18c;position:absolute;right:30px;top:36px}#status{position:absolute;bottom:90px;left:0;right:0;text-align:center;color:#fff;text-shadow:0 1px 3px #000;font-size:12px}
+@media(max-width:870px){nav{width:96%;justify-content:center;flex-wrap:wrap;gap:4px;bottom:12px}button{padding:9px 10px}header{left:16px;top:12px}h1{font-size:21px}a{top:110px}#status{display:none}}header,a{color:#f0f6e4;text-shadow:0 1px 4px #18221e}small,p{color:#e2edd5}@media(min-width:871px){nav{max-width:98vw}button{white-space:nowrap}}
+@media(max-width:870px){#status{display:block;bottom:102px;font-size:11px}header{top:12px}a{top:93px}}
+#status{pointer-events:none;letter-spacing:.02em}button:focus-visible{outline:2px solid #eafdd9;outline-offset:2px}
+</style><script src="./vendor/babylon.js"></script><canvas id="canvas"></canvas><header><small>THE WILDS / ASSET WORKSHOP</small><h1>A wilderness with character.</h1><p>Drag to orbit · Scroll to zoom · Choose a model below</p></header><a style="right:180px" href="resources.html">Resource guide</a><a href="./">Play the game →</a><div id="status">Layered foliage · Matte stone · Animated wildlife</div><nav><button data-view="all" class="active">Collection</button><button data-view="pine">Pine</button><button data-view="oak">Oak</button><button data-view="rock">Boulders</button><button data-view="deer">Deer</button><button data-view="wolf">Wolf</button><button data-view="rabbit">Rabbit</button><button data-view="shrine">Shrine</button><button data-view="chest">Chest</button></nav><script type="module">
+import {createTreeModel,createRockModel,createDeerModel,animateDeer,createWolfModel,animateWolf,createRabbitModel,animateRabbit} from './js/models/wilderness.js';
+import {createShrineModel,createChestModel,poseChest} from './js/models/creatures.js';
 const canvas=document.getElementById('canvas'),engine=new BABYLON.Engine(canvas,true),scene=new BABYLON.Scene(engine);
 scene.clearColor=new BABYLON.Color4(.075,.12,.115,1);
-const camera=new BABYLON.ArcRotateCamera('camera',-Math.PI/2+.25,1.16,25,new BABYLON.Vector3(0,3,0),scene);
+const camera=new BABYLON.ArcRotateCamera('camera',-Math.PI/2+.25,1.16,25,new BABYLON.Vector3(3,3,0),scene);
 camera.attachControl(canvas,true);camera.lowerRadiusLimit=3;camera.upperRadiusLimit=40;camera.wheelPrecision=30;
 const fill=new BABYLON.HemisphericLight('fill',new BABYLON.Vector3(0,1,0),scene);fill.intensity=.75;fill.groundColor=new BABYLON.Color3(.24,.29,.25);
 const sun=new BABYLON.DirectionalLight('sun',new BABYLON.Vector3(.6,-1,.4),scene);sun.position=new BABYLON.Vector3(-12,20,-10);sun.intensity=1.7;
@@ -14,13 +18,44 @@ const mat=new BABYLON.StandardMaterial('floor',scene);mat.diffuseColor=new BABYL
 const pine=createTreeModel(scene,7,'pine');pine.position.x=-7;
 const oak=createTreeModel(scene,12,'oak');oak.position.x=-1;
 const rock=createRockModel(scene,42);rock.position.x=4;rock.scaling.setAll(1.4);
-const deer=createDeerModel(scene,13);deer.mesh.position.x=8;deer.mesh.rotation.y=-.7;deer.mesh.scaling.setAll(1.3);
-for(const mesh of [pine,oak,rock,deer.mesh])shadow.addShadowCaster(mesh,true);
-const views={all:[0,3,0,25],pine:[-7,4,0,13],oak:[-1,3.7,0,12],rock:[4,.8,0,5],deer:[8,1.8,0,6.5]};
-document.querySelectorAll('button').forEach(button=>button.onclick=()=>{
- const [x,y,z,r]=views[button.dataset.view];camera.setTarget(new BABYLON.Vector3(x,y,z));camera.radius=r;
- document.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b===button));
+const deer=createDeerModel(scene,13);deer.mesh.position.x=8;deer.mesh.rotation.y=2.1;deer.mesh.scaling.setAll(1.3);
+const wolf=createWolfModel(scene,21);wolf.mesh.position.x=12;wolf.mesh.rotation.y=2.1;
+const rabbit=createRabbitModel(scene,39);rabbit.mesh.position.x=15;rabbit.mesh.rotation.y=2.1;
+const shrine=createShrineModel(scene),chest=createChestModel(scene,true);
+shrine.position.x=-11;shrine.rotation.y=Math.PI-.55;
+chest.position.x=-9;chest.rotation.y=Math.PI-.3;
+const models={pine,oak,rock,deer:deer.mesh,wolf:wolf.mesh,rabbit:rabbit.mesh,shrine,chest};
+for(const mesh of Object.values(models))shadow.addShadowCaster(mesh,true);
+const views={all:[2,3,0,27],pine:[-7,4,0,13],oak:[-1,3.7,0,12],rock:[4,.8,0,5],deer:[8,1.85,0,8.6],wolf:[12,1,0,5.4],rabbit:[15,.72,0,3.6],shrine:[-11,1.6,0,6.5],chest:[-9,.68,0,3.35]};
+const labels={shrine:'Old Barrow guardian · Turn to inspect the carving',chest:'Warden’s hoard · Select Chest to replay',wolf:'Wolf · Walk and trot',deer:'Deer · Diagonal gait',rabbit:'Rabbit · Bounding hop'};
+let view='all',elapsed=0;
+const sounds={shrine:new Audio('audio/shrine.mp3'),chest:new Audio('audio/chest.mp3')};
+function select(key,play=false) {
+ view=key;elapsed=0;
+ for(const [name,mesh] of Object.entries(models))mesh.setEnabled(key==='all'||key===name);
+ const [x,y,z,r]=views[key];
+ camera.setTarget(new BABYLON.Vector3(x,y,z));
+ camera.alpha=-Math.PI/2+.25;camera.beta=key==='shrine'?1.42:1.16;
+ camera.radius=r*Math.max(1,1.15*innerHeight/innerWidth);
+ document.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.view===key));
+ document.getElementById('status').textContent=labels[key]||'Layered foliage · Matte stone · Animated wildlife';
+ for(const sound of Object.values(sounds))sound.pause();
+ if(play && sounds[key]) {
+   const sound=sounds[key];sound.volume=.42;sound.currentTime=0;sound.play().catch(()=>{});
+ }
+}
+document.querySelectorAll('button').forEach(button=>button.onclick=()=>select(button.dataset.view,true));
+const start=location.hash.slice(1);
+select(Object.hasOwn(views,start)?start:'all');
+engine.runRenderLoop(()=>{
+ const dt=Math.min(engine.getDeltaTime()/1000,.05);
+ elapsed+=dt;
+ if(deer.mesh.isEnabled())animateDeer(deer,dt,1);
+ if(wolf.mesh.isEnabled())animateWolf(wolf,dt,1.9-1.05*Math.cos(elapsed*1.45));
+ if(rabbit.mesh.isEnabled())animateRabbit(rabbit,dt,1.45);
+ if(shrine.isEnabled())shrine.metadata.rune.rotation.y=elapsed*1.3;
+ if(chest.isEnabled())poseChest(chest,elapsed/.65);
+ scene.render();
 });
-engine.runRenderLoop(()=>{animateDeer(deer,Math.min(engine.getDeltaTime()/1000,.05),1);scene.render()});
 window.addEventListener('resize',()=>engine.resize());
 </script></html>

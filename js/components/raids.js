@@ -93,7 +93,7 @@ export class RaidSystem {
                 if (!terrain.isWaterArea(x, z)) break;
             }
             const animal = game.animalSystem.spawnAnimal(x, terrain.getPerlinHeight(x, z), z, one.kind,
-                {level: pack.level, tier: pack.tier, elite: one.elite});
+                {level: pack.level, tier: pack.tier, elite: one.elite, first: one.first});
             animal.raid = day;
             if (one.first) {
                 // A legend, not a tier: its numbers are its own.

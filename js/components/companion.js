@@ -1,7 +1,7 @@
 import { DOG, STRAY, isThreat, chooseTarget, heelPoint, stepToward, sanitizeCompanion } from '../companion.js';
 import { CREATURES } from '../creatures.js';
 import { cellOf, isOpen, resolveCircle, lineOfSight } from '../dungeon.js';
-import { createWolfModel } from '../models/wilderness.js';
+import { createWolfModel, animateWolf } from '../models/wilderness.js';
 
 // A stray turns up at your campfire; cooked meat makes it yours. After that it
 // follows, defends you from whatever attacks, and comes underground with you.
@@ -17,7 +17,6 @@ export class CompanionSystem {
         this.biteIn = 0;
         this.calm = 0;
         this.lost = 0;
-        this.gait = 0;
         this.strayCheck = 0;
         this.underground = false;
         this.placed = false;       // Has the dog been put somewhere in the world yet?
@@ -29,6 +28,7 @@ export class CompanionSystem {
         if (this.mesh) return this.mesh;
         const model = createWolfModel(this.game.scene, 4242, [.56, .40, .24], [.82, .70, .50]);
         this.mesh = model.mesh;
+        this.legs = model.legs;
         this.mesh.scaling.setAll(.78);
         this.mesh.isPickable = false;
         this.mesh.checkCollisions = false;
@@ -195,17 +195,18 @@ export class CompanionSystem {
             if (apart > DOG.leash || this.lost > 3) { this.toHeel(); return; }
         }
 
+        let moved = 0;
         if (goal) {
             const step = stepToward(dog, goal, DOG.speed * (target ? 1.15 : apart > 9 ? 1.4 : 1) * dt, stopShort);
             let x = step.x, z = step.z;
             if (underground) ({x, z} = resolveCircle(dungeon.layout, x, z, .5));
             else if (game.terrainSystem.isWaterArea(x, z)) { x = dog.x; z = dog.z; } // It will not swim.
-            const moved = Math.hypot(x - dog.x, z - dog.z);
+            moved = Math.hypot(x - dog.x, z - dog.z);
             dog.x = x; dog.z = z;
             if (step.heading !== null && (moved > .001 || target)) mesh.rotation.y = step.heading;
-            this.gait += moved * 3.2;
         }
-        dog.y = this.ground(dog.x, dog.z) + Math.abs(Math.sin(this.gait)) * .07;
+        animateWolf(this, dt, dt > 0 ? moved / (dt * mesh.scaling.x) : 0);
+        dog.y = this.ground(dog.x, dog.z);
 
         if (target && this.biteIn <= 0 && Math.hypot(target.x - dog.x, target.z - dog.z) <= DOG.reach) {
             const animal = target.animal, def = CREATURES[animal.kind] || {};

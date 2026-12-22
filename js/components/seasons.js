@@ -34,6 +34,7 @@ export class SeasonSystem {
         const look = seasonLook(this.now());
         if (look.key === this.look.key) return false;
         this.look = look;
+        this.painting = null;
         const terrain = this.game.terrainSystem;
         if (!terrain) return true;
         terrain.pool?.retint(look.foliage);
@@ -57,11 +58,19 @@ export class SeasonSystem {
     update(dt) {
         this.timer -= dt;
         if (this.timer <= 0) { this.timer = .5; this.refresh(); }
-        // One chunk a frame, so a change of season never costs a hitch.
+        // Paint a few rows each frame and swap the finished colours once.
+        if(this.painting){
+            if(this.painting.next().done) this.painting=null;
+            return;
+        }
         const terrain = this.game.terrainSystem;
         while (this.queue.length) {
             const chunk = terrain.chunkMap.get(this.queue.shift());
-            if (chunk) { terrain.recolorChunk(chunk); break; }
+            if (chunk) {
+                this.painting=terrain.repaint(chunk);
+                if(this.painting.next().done) this.painting=null;
+                break;
+            }
         }
     }
 

@@ -1,3 +1,4 @@
+import {prepareMovement} from './player-fixture.mjs';
 // Tests for dungeons, creatures and graded loot.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,6 +61,7 @@ function world() {
         oxygenRefillRate: .5, slowDamage: 0, lastDamageCause: '', keys: {jump: false, descend: false, sprint: false},
         camera: {position: new BABYLON.Vector3(STARTER_DUNGEON.x + 3, 4, STARTER_DUNGEON.z + 3), rotation: new BABYLON.Vector3(0, 0, 0), speed: 0}
     });
+    prepareMovement(player);
     scene.getAnimationRatio = () => 1;
     game.inventorySystem = new InventorySystem(game);
     game.combatSystem = new CombatSystem(game);
@@ -215,10 +217,10 @@ test('boots and cloaks change movement and survival', () => {
     const {engine, game, player} = world();
     try {
         player.update();
-        const base = player.camera.speed;
+        const base = player.moveSpeed;
         game.gear.add(item('boots', {swiftness: 25, endurance: 50, warmth: 50}));
         player.update();
-        assert.ok(Math.abs(player.camera.speed - base * 1.25) < 1e-9);
+        assert.ok(Math.abs(player.moveSpeed - base * 1.25) < 1e-9);
         const survival = game.survivalSystem;
         const drain = () => { survival.hunger = 100; survival.thirst = 100; survival.cold = 10; survival.update(.05); return [100 - survival.hunger, 100 - survival.thirst, survival.cold - 10]; };
         game.dayTime = 220; // Night, in the open.

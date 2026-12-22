@@ -14,12 +14,12 @@ const near = (actual, expected, tolerance, message) => assert.ok(Math.abs(actual
 const INERTIA = .12;
 
 // What the engine does with a push: move by it, then keep `inertia` of it.
-const travel = (seconds, fps, push) => {
+const travel = (seconds, fps, push, inertia = INERTIA) => {
     let direction = 0, distance = 0;
     for (let frame = 0; frame < seconds * fps; frame++) {
         direction += push();
         distance += direction;
-        direction *= INERTIA;
+        direction *= inertia;
     }
     return distance / seconds;
 };
@@ -52,7 +52,7 @@ test('the thumbstick walks at the same pace as the keyboard', () => {
             applyJoystick(camera, {x: 0, y: -1}, SPEED.walk, 1 / fps);
             return camera.cameraDirection.z;
         };
-        near(travel(10, fps, push), SPEED.walk, .06, `full push at ${fps} fps`);
+        near(travel(10, fps, push, 0), SPEED.walk, .06, `full push at ${fps} fps`);
     }
     near(travel(10, 60, () => frameStep(SPEED.walk * .5, 1 / 60, INERTIA)), SPEED.walk / 2, .03, 'half push');
 });
@@ -104,7 +104,8 @@ test('the player and the touch stick both take their pace from the one module', 
     const player = await readFile(new URL('../js/components/player.js', import.meta.url), 'utf8');
     const touch = await readFile(new URL('../js/components/touch.js', import.meta.url), 'utf8');
     const worker = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
-    assert.match(player, /this\.camera\.speed = keyboardSpeed\(this\.moveSpeed, this\.camera\.inertia,\s+engine\?\.getFps \? frameFactor\(engine\.getDeltaTime\(\), engine\.getFps\(\)\) : 0\)/);
+    assert.match(player, /this\.camera\.inertia = 0/);
+    assert.match(player, /const pace=this\.moveSpeed\/Math\.max/);
     assert.doesNotMatch(player, /camera\.speed = (0?\.\d|\d)/, 'no bare camera speeds left');
     assert.match(touch, /player\.moveSpeed/);
     assert.doesNotMatch(touch, /camera\.speed/, 'the stick no longer borrows the keyboard number');

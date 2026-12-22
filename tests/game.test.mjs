@@ -1,3 +1,4 @@
+import {prepareMovement} from './player-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { InventorySystem } from '../js/components/inventory.js';
@@ -47,8 +48,9 @@ test('jump rises from level ground and lands at multiple frame rates',()=>{
  for(const fps of [30,60,120]){
  const p=Object.create(PlayerSystem.prototype);
  Object.assign(p,{game:{scene:{getAnimationRatio:()=>60/fps},terrainSystem:{isWaterArea:()=>false,getPerlinHeight:()=>0}},camera:{position:{x:0,y:2,z:0}},isDead:false,isGrounded:true,isFlying:false,jumpHeight:.22,gravity:.012,jumpVelocity:0,jumpTimerThreshold:300,oxygenLevel:100,maxOxygen:100,oxygenRefillRate:.5,keys:{jump:false,descend:false}});
- p.jump();p.update();assert.ok(p.camera.position.y>2);
- for(let n=0;n<fps*2;n++)p.update();
+    prepareMovement(p);
+ p.jump();p.update(1/fps);assert.ok(p.camera.position.y>2);
+ for(let n=0;n<fps*2;n++)p.update(1/fps);
  assert.equal(p.isGrounded,true);assert.equal(p.camera.position.y,2);
  }
 });

@@ -36,6 +36,7 @@ export class PoiSystem {
         this.cleared = new Map();    // Den id -> the day it was cleared.
         this.used = new Map();       // Haven id -> the day it last gave.
         this.meshes = new Map();
+        this.staged = new Map();
         this.fights = new Map();     // Den id -> its defenders.
         this.leads = new Set();      // Cairns whose note you have read.
         this.dug = new Set();        // Cairns whose cache you have dug up.
@@ -46,16 +47,38 @@ export class PoiSystem {
     }
 
     // Keep trees and rocks off a place's doorstep.
+    placesNear(x, z, radius) { return poisNear(x, z, radius); }
+
     isClearing(x, z) {
-        return poisNear(x, z, 11).length > 0;
+        return this.placesNear(x, z, 11).length > 0;
+    }
+
+    // Prepare visuals only. Discovery, den activity and rewards still run
+    // through update() once play begins.
+    warmNearby() {
+        if(this.game.dungeonSystem?.active) return;
+        const {x,z}=this.game.playerSystem.camera.position;
+        // Prepare the first few seconds of sprinting without showing a
+        // landmark or activating its collision before the usual distance.
+        for(const poi of poisNear(x,z,SHOW+18)) {
+            if(this.meshes.has(poi.id) || this.staged.has(poi.id))continue;
+            if(Math.hypot(poi.x-x,poi.z-z)<=SHOW)this.place(poi);
+            else {
+                const mesh=createPoiModel(this.game.scene,poi);
+                mesh.setEnabled(false);
+                this.staged.set(poi.id,mesh);
+            }
+        }
     }
 
     place(poi) {
-        const game = this.game, mesh = createPoiModel(game.scene, poi);
+        const game = this.game, mesh = this.staged.get(poi.id) ?? createPoiModel(game.scene, poi);
+        if(this.staged.delete(poi.id))mesh.setEnabled(true);
         mesh.position.set(poi.x, game.terrainSystem.getPerlinHeight(poi.x, poi.z) - .08, poi.z);
         mesh.rotation.y = seededRandom(Math.floor(poi.x * 13 + poi.z * 7) | 0)() * Math.PI * 2;
-        mesh.checkCollisions = SOLID(poi);
-        mesh.computeWorldMatrix(true);
+        mesh.checkCollisions = SOLID(poi) && !mesh.metadata.hull;
+        mesh.freezeWorldMatrix();
+        mesh.metadata.hull?.computeWorldMatrix(true);
         game.registerModelShadow?.(mesh);
         if (poi.kind === 'waystone') setRune(mesh, this.attuned.has(poi.id));
         this.meshes.set(poi.id, mesh);
@@ -82,11 +105,11 @@ export class PoiSystem {
             if (poi.kind === 'den') this.tendDen(poi, distance);
         }
         this.tendMounds(position);
-        for (const [id, mesh] of this.meshes) {
+        for (const models of [this.staged,this.meshes]) for (const [id, mesh] of models) {
             const poi = poiById(id);
             if (poi && Math.hypot(poi.x - position.x, poi.z - position.z) <= HIDE) continue;
             mesh.dispose(false, true);
-            this.meshes.delete(id);
+            models.delete(id);
         }
     }
 

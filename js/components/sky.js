@@ -123,6 +123,13 @@ export class SkySystem {
         this.nextLightning = 6;
         this.state = skyState(game.dayTime, game.dayLength);
         this.underwater = new BABYLON.Color3(.04, .19, .27);
+        this.air = new BABYLON.Color3();
+        this.background = new BABYLON.Color4(0, 0, 0, 1);
+        this.skyColors = {
+            zenith: new BABYLON.Color3(), horizon: new BABYLON.Color3(),
+            sunColor: new BABYLON.Color3(), cloudColor: new BABYLON.Color3()
+        };
+        this.sunVector = new BABYLON.Vector3();
         this.dome = null;
         this.material = null;
         try { this.createDome(); }
@@ -167,14 +174,13 @@ export class SkySystem {
         const weather = game.weatherSystem?.type || 'clear';
         this.time += dt;
         this.updateLightning(dt, game.weatherSystem?.form === 'blizzard' ? 'rain' : weather);
-        const s = this.state = skyState(game.dayTime, game.dayLength, weather);
         const sun = game.sunLight, ambient = game.ambientLight;
         const camera = game.playerSystem?.camera;
 
         // Underground: no sky at all, only a faint cold glow and whatever
         // light the player carries or the braziers throw.
         if (game.dungeonSystem?.active) {
-            s.dayAmount = 0; // Torch and firelight burn at full strength.
+            this.state.dayAmount = 0; // Torch and firelight burn at full strength.
             const theme = game.dungeonSystem.theme;
             if (this.dome?.isEnabled()) this.dome.setEnabled(false);
             if (sun) sun.intensity = 0;
@@ -183,20 +189,23 @@ export class SkySystem {
                 ambient.diffuse.set(...theme.ambient);
                 ambient.groundColor.set(theme.ambient[0] * .4, theme.ambient[1] * .4, theme.ambient[2] * .4);
             }
-            this.scene.clearColor = new BABYLON.Color4(...theme.fog, 1);
-            this.scene.fogColor = new BABYLON.Color3(...theme.fog);
+            this.scene.clearColor = this.background.set(...theme.fog, 1);
+            this.scene.fogColor = this.air.set(...theme.fog);
             // From overhead the camera is far from the floor, so thin the murk.
             this.scene.fogDensity = game.viewSystem?.mode === 'overhead' ? .013 : .028;
             return;
         }
-        if (this.dome && !this.dome.isEnabled() && !game.playerSystem?.isUnderwater) this.dome.setEnabled(true);
+        const s = this.state = skyState(game.dayTime, game.dayLength, weather);
 
         // One directional light serves as the sun by day and the moon by night.
         const night = s.moonIntensity > s.sunIntensity;
         const sign = night ? -1 : 1;
         if (sun) {
             sun.direction.set(-s.sunDirection[0] * sign, -Math.max(.12, Math.abs(s.sunDirection[1])), -s.sunDirection[2] * sign);
-            if (camera) sun.position.copyFrom(camera.position.subtract(sun.direction.scale(65)));
+            if (camera) {
+                sun.direction.scaleToRef(65, sun.position);
+                camera.position.subtractToRef(sun.position, sun.position);
+            }
             sun.intensity = Math.max(s.sunIntensity, s.moonIntensity) + this.flash * .9;
             if (night) sun.diffuse.set(.55, .66, .95); else sun.diffuse.set(...s.sunColor);
         }
@@ -209,23 +218,20 @@ export class SkySystem {
         const submerged = Boolean(game.playerSystem?.isUnderwater);
         // Below the surface there is only murk: no sky, sun or clouds.
         if (this.dome && this.dome.isEnabled() === submerged) this.dome.setEnabled(!submerged);
-        const fog = submerged ? this.underwater : new BABYLON.Color3(...s.horizon);
+        const fog = submerged ? this.underwater : this.air.set(...s.horizon);
         // Each region colours and thickens the haze as far as you are into it.
         const regions = game.regions, tint = regions?.def?.tint, depth = regions?.strength || 0;
         if (!submerged && tint && depth > 0) {
             fog.r *= lerp(1, tint[0], depth); fog.g *= lerp(1, tint[1], depth); fog.b *= lerp(1, tint[2], depth);
         }
-        this.scene.clearColor = new BABYLON.Color4(fog.r, fog.g, fog.b, 1);
+        this.scene.clearColor = this.background.set(fog.r, fog.g, fog.b, 1);
         this.scene.fogColor = fog;
         this.scene.fogDensity = submerged ? .11 : s.fogDensity * lerp(1, regions?.def?.fog || 1, depth);
 
         if (this.material) {
             const m = this.material;
-            m.setColor3('zenith', new BABYLON.Color3(...s.zenith));
-            m.setColor3('horizon', new BABYLON.Color3(...s.horizon));
-            m.setColor3('sunColor', new BABYLON.Color3(...s.sunColor));
-            m.setColor3('cloudColor', new BABYLON.Color3(...s.cloudColor));
-            m.setVector3('sunDirection', new BABYLON.Vector3(...s.sunDirection).normalize());
+            for (const name in this.skyColors) m.setColor3(name, this.skyColors[name].set(...s[name]));
+            m.setVector3('sunDirection', this.sunVector.set(...s.sunDirection).normalize());
             m.setFloat('sunAmount', smooth((s.elevation + .1) / .2) * (1 - s.overcast));
             m.setFloat('moonAmount', s.moonlight * (1 - s.overcast));
             m.setFloat('starAmount', s.starAmount);

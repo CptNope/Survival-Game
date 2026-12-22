@@ -952,7 +952,7 @@ test('the game reads the pad every frame, paused or not', () => {
     const game = read('js/game.js');
     assert.match(game, /this\.gamepad = new GamepadControls\(this\)/);
     const loop = game.slice(game.indexOf('runRenderLoop'));
-    const poll = loop.indexOf('this.gamepad?.update('), draw = loop.indexOf('this.scene.render()');
+    const poll = loop.indexOf('this.gamepad?.update('), draw = loop.indexOf('this.scene.render(false)');
     assert.ok(poll > 0 && draw > poll, 'before the frame is drawn, and outside the scene so a paused game still hears it');
 });
 
