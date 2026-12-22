@@ -23,8 +23,19 @@ touch screen, and installs as an app.
 > **Enjoying it?** The game is free and open source. You can
 > [support it with a donation on itch.io](https://cptnope.itch.io/survival-game-web-demo/donate).
 
+## Pace 5 preview
+
+Follow the trail to Ember Camp and look for the guy ropes on the tent, the iron bands on the chest and the worn path through the grass. The earlier camp is on the left and the preview is on the right.
+
+[![Ember Camp before and after the terrain, tent and chest updates](docs/pace-5/ember-camp.jpg)](docs/pace-5/README.md)
+
+Pace 5 is a **separate development build**. The play links above still open the released game. The preview revisits the explorer, wildlife, dungeon enemies, tools, buildings and sound, with movement and rendering changes across all three camera views.
+
+[See the comparisons and try Pace 5](docs/pace-5/README.md) · [Browse the checkpoint](https://github.com/CptNope/Survival-Game/tree/codex/pace-5-checkpoint) · [Read the performance report](https://github.com/CptNope/Survival-Game/blob/5803c51f69a3f1f8932e7b8adb07f70902251360/Pace-5-performance.md)
+
 ## Contents
 
+- [Pace 5 preview](#pace-5-preview)
 - [Links](#links)
 - [About](#about)
 - [How a session goes](#how-a-session-goes)
