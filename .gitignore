@@ -1,0 +1,17 @@
+# Local release bundles and diagnostic output
+/The-Wilds-*.zip
+*.log
+/checks/inspect5.cjs
+/checks/pace4-vs5-profile.json
+/checks/pace5-vs5-prof.json
+
+# Tool caches, backups and local configuration
+__pycache__/
+*.py[cod]
+*.blend[0-9]*
+node_modules/
+.env
+.env.*
+!.env.example
+Thumbs.db
+.DS_Store

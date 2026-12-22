@@ -1,0 +1,16 @@
+{
+ "growl": "audio/growl.mp3",
+ "howl": "audio/howl.mp3",
+ "bird": "audio/bird.mp3",
+ "thunder": "audio/thunder.mp3",
+ "chop": "audio/chop.mp3",
+ "timber": "audio/timber.mp3",
+ "mine": "audio/mine.mp3",
+ "roar": "audio/roar.mp3",
+ "chest": "audio/chest.mp3",
+ "shrine": "audio/shrine.mp3",
+ "stairs": "audio/stairs.mp3",
+ "drip": "audio/drip.mp3",
+ "rattle": "audio/rattle.mp3",
+ "trap": "audio/trap.mp3"
+}

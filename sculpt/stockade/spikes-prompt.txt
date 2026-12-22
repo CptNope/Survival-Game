@@ -1,0 +1,1 @@
+The spike trap reference was rendered in Blender from the existing game's crossed beams and nine outward-leaning stakes. Run reference.py with Blender 4.2 to reproduce spikes.png.

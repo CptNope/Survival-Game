@@ -1,0 +1,86 @@
+[
+  {
+    "build": "arsenal",
+    "equipped": {
+      "frames": 300,
+      "fps": 60.04,
+      "medianMs": 16.6,
+      "writes": 0,
+      "redraws": 0,
+      "streamFrames": 0,
+      "streamMs": 0,
+      "over25": 3,
+      "medianDraws": 96,
+      "sceneMeshes": 468,
+      "braziers": 0,
+      "p95Ms": 20,
+      "width": 1920,
+      "height": 1080,
+      "level": "high",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti Laptop GPU (0x000024E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    }
+  },
+  {
+    "build": "explorer",
+    "equipped": {
+      "frames": 300,
+      "fps": 59.99,
+      "medianMs": 16.6,
+      "writes": 0,
+      "redraws": 0,
+      "streamFrames": 0,
+      "streamMs": 0,
+      "over25": 1,
+      "medianDraws": 76,
+      "sceneMeshes": 457,
+      "braziers": 0,
+      "p95Ms": 19.7,
+      "width": 1920,
+      "height": 1080,
+      "level": "high",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti Laptop GPU (0x000024E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    }
+  },
+  {
+    "build": "explorer",
+    "equipped": {
+      "frames": 300,
+      "fps": 59.83,
+      "medianMs": 16.8,
+      "writes": 0,
+      "redraws": 0,
+      "streamFrames": 0,
+      "streamMs": 0,
+      "over25": 2,
+      "medianDraws": 77,
+      "sceneMeshes": 457,
+      "braziers": 0,
+      "p95Ms": 20,
+      "width": 1920,
+      "height": 1080,
+      "level": "high",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti Laptop GPU (0x000024E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    }
+  },
+  {
+    "build": "arsenal",
+    "equipped": {
+      "frames": 300,
+      "fps": 59.99,
+      "medianMs": 16.6,
+      "writes": 0,
+      "redraws": 0,
+      "streamFrames": 0,
+      "streamMs": 0,
+      "over25": 2,
+      "medianDraws": 96,
+      "sceneMeshes": 467,
+      "braziers": 0,
+      "p95Ms": 20.2,
+      "width": 1920,
+      "height": 1080,
+      "level": "high",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti Laptop GPU (0x000024E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    }
+  }
+]

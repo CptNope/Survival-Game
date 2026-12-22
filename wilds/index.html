@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <!-- Removed theme-color meta tag as it's not supported in Firefox and some other browsers -->
+    <meta name="description" content="The Wilds is a free 3D survival game that runs in your browser. Gather, build and survive, then delve procedurally generated dungeons for graded loot.">
+    <title>The Wilds</title>
+    <link rel="canonical" href="https://cptnope.github.io/Survival-Game/">
+
+    <!-- How the page looks when it is shared -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="The Wilds">
+    <meta property="og:title" content="The Wilds: a free 3D survival game in your browser">
+    <meta property="og:description" content="Gather, build and survive, then delve procedurally generated dungeons for graded loot. Plays on a computer or a phone.">
+    <meta property="og:url" content="https://cptnope.github.io/Survival-Game/">
+    <meta property="og:image" content="https://cptnope.github.io/Survival-Game/icons/the-wilds-social.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="A hooded explorer with a torch beside a campfire at dusk in a low-poly forest.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="The Wilds: a free 3D survival game in your browser">
+    <meta name="twitter:description" content="Gather, build and survive, then delve procedurally generated dungeons for graded loot.">
+    <meta name="twitter:image" content="https://cptnope.github.io/Survival-Game/icons/the-wilds-social.jpg">
+    <meta name="author" content="Jeremy Anderson Tech">
+    <meta name="apple-mobile-web-app-title" content="The Wilds">
+    
+    <!-- PWA manifest -->
+    <link rel="manifest" href="manifest.json">
+    
+    <!-- iOS PWA support -->
+    <link rel="apple-touch-icon" href="icons/icon-192x192.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    
+    <!-- Babylon.js libraries -->
+    <script src="./vendor/babylon.js"></script>
+    
+    
+    <!-- External CSS file for better organization and maintainability -->
+
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Loading screen -->
+    <div id="loadingScreen">
+        <h1>Survival Game</h1>
+        <div id="loadingBar">
+            <div id="loadingProgress"></div>
+        </div>
+        <div id="loadingText">Loading assets...</div>
+        <button id="installButton" class="installPrompt">Install Game</button>
+    </div>
+    
+    <!-- PWA Install Banner -->
+    <div id="pwaInstallBanner">
+        <p>Install this game on your device for the best experience!</p>
+        <button id="pwaInstallButton">Install</button>
+        <button id="pwaCloseButton">×</button>
+    </div>
+    
+    <canvas id="renderCanvas"></canvas>
+    
+    <!-- Service worker registration -->
+    <script>
+        // Register service worker for PWA support
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(registration => {
+                        console.log('Service Worker registered with scope:', registration.scope);
+                    })
+                    .catch(error => {
+                        console.error('Service Worker registration failed:', error);
+                    });
+            });
+        }
+        
+        // Handle PWA installation
+        let deferredPrompt;
+        const installButton = document.getElementById('installButton');
+        const pwaInstallBanner = document.getElementById('pwaInstallBanner');
+        const pwaInstallButton = document.getElementById('pwaInstallButton');
+        const pwaCloseButton = document.getElementById('pwaCloseButton');
+        
+        // Check if the banner has been dismissed before
+        const bannerDismissed = localStorage.getItem('pwaInstallBannerDismissed');
+        
+        // The 'beforeinstallprompt' event is a non-standard API primarily supported in Chromium-based browsers
+        // It may not work in all browsers but degrades gracefully
+        // Note: IDE may flag this as an unknown word, but it is a valid event in the PWA specification
+        // See: https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeinstallprompt_event
+        window.addEventListener('beforeinstallprompt', (e) => {
+            // Prevent Chrome 67+ from automatically showing the prompt
+            e.preventDefault();
+            // Stash the event so it can be triggered later
+            deferredPrompt = e;
+            
+            // Show the install button in the loading screen
+            installButton.style.display = 'block';
+            
+            // Show the install banner if it hasn't been dismissed
+            if (!bannerDismissed) {
+                // Wait a bit before showing the banner to not overwhelm the user
+                setTimeout(() => {
+                    pwaInstallBanner.style.display = 'flex';
+                }, 5000);
+            }
+        });
+        
+        // Handle the install button in the loading screen
+        installButton.addEventListener('click', () => {
+            if (!deferredPrompt) return;
+            
+            // Hide the install button
+            installButton.style.display = 'none';
+            // Show the install prompt
+            deferredPrompt.prompt();
+            // Wait for the user to respond to the prompt
+            deferredPrompt.userChoice.then((choiceResult) => {
+                if (choiceResult.outcome === 'accepted') {
+                    console.log('User accepted the install prompt');
+                    // Hide the banner if it's visible
+                    pwaInstallBanner.style.display = 'none';
+                } else {
+                    console.log('User dismissed the install prompt');
+                }
+                deferredPrompt = null;
+            });
+        });
+        
+        // Handle the install button in the banner
+        pwaInstallButton.addEventListener('click', () => {
+            if (!deferredPrompt) return;
+            
+            // Hide the banner
+            pwaInstallBanner.style.display = 'none';
+            // Show the install prompt
+            deferredPrompt.prompt();
+            // Wait for the user to respond to the prompt
+            deferredPrompt.userChoice.then((choiceResult) => {
+                if (choiceResult.outcome === 'accepted') {
+                    console.log('User accepted the install prompt');
+                } else {
+                    console.log('User dismissed the install prompt');
+                }
+                deferredPrompt = null;
+            });
+        });
+        
+        // Handle the close button in the banner
+        pwaCloseButton.addEventListener('click', () => {
+            // Hide the banner
+            pwaInstallBanner.style.display = 'none';
+            // Remember that the user dismissed the banner
+            localStorage.setItem('pwaInstallBannerDismissed', 'true');
+        });
+        
+    </script>
+    
+    <!-- Load modules -->
+    <script type="module" src="js/main.js"></script>
+</body>
+</html>

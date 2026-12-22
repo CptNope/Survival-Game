@@ -1,0 +1,109 @@
+{
+  "chunksPerRun": 128,
+  "sha256": "b09ab8ed8a0d450ccd4703e62677c406824b1a0eb5ad670201f3c0e9e432a35f",
+  "phases": [
+    "ground",
+    "resources",
+    "grass",
+    "landmarks",
+    "recolour"
+  ],
+  "runs": [
+    {
+      "build": "original",
+      "timing": [
+        96.65,
+        21.38,
+        18.46,
+        14.6,
+        49.98
+      ],
+      "medianMs": 1.13,
+      "p95Ms": 2.05
+    },
+    {
+      "build": "refined",
+      "timing": [
+        85.01,
+        19.81,
+        13.84,
+        9.36,
+        42.85
+      ],
+      "medianMs": 0.936,
+      "p95Ms": 1.63
+    },
+    {
+      "build": "refined",
+      "timing": [
+        84.56,
+        27.76,
+        15.05,
+        10.54,
+        44
+      ],
+      "medianMs": 0.968,
+      "p95Ms": 1.773
+    },
+    {
+      "build": "original",
+      "timing": [
+        105.54,
+        28.86,
+        19.14,
+        17.06,
+        66.32
+      ],
+      "medianMs": 1.276,
+      "p95Ms": 2.528
+    },
+    {
+      "build": "refined",
+      "timing": [
+        86.6,
+        20.29,
+        14.36,
+        10.67,
+        49
+      ],
+      "medianMs": 0.916,
+      "p95Ms": 2.021
+    },
+    {
+      "build": "original",
+      "timing": [
+        100.57,
+        26.25,
+        16.18,
+        12.63,
+        69.3
+      ],
+      "medianMs": 1.12,
+      "p95Ms": 1.958
+    },
+    {
+      "build": "original",
+      "timing": [
+        111.23,
+        25.38,
+        18.1,
+        21.37,
+        52.18
+      ],
+      "medianMs": 1.226,
+      "p95Ms": 2.453
+    },
+    {
+      "build": "refined",
+      "timing": [
+        100.71,
+        23.3,
+        17.74,
+        18.17,
+        51.02
+      ],
+      "medianMs": 1.131,
+      "p95Ms": 2.11
+    }
+  ]
+}

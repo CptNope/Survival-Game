@@ -1,0 +1,8 @@
+# Preserve the exact release bytes for the package comparison scripts.
+* -text
+*.blend binary
+*.glb binary
+*.jpg binary
+*.mp3 binary
+*.mp4 binary
+*.png binary

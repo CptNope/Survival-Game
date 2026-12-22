@@ -1,0 +1,86 @@
+[
+  {
+    "build": "legends",
+    "equipped": {
+      "frames": 300,
+      "fps": 59.98,
+      "medianMs": 16.7,
+      "writes": 0,
+      "redraws": 0,
+      "streamFrames": 0,
+      "streamMs": 0,
+      "over25": 0,
+      "medianDraws": 67,
+      "sceneMeshes": 465,
+      "braziers": 0,
+      "p95Ms": 19.2,
+      "width": 1920,
+      "height": 1080,
+      "level": "high",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti Laptop GPU (0x000024E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    }
+  },
+  {
+    "build": "arsenal",
+    "equipped": {
+      "frames": 300,
+      "fps": 60.02,
+      "medianMs": 16.7,
+      "writes": 0,
+      "redraws": 0,
+      "streamFrames": 0,
+      "streamMs": 0,
+      "over25": 2,
+      "medianDraws": 67,
+      "sceneMeshes": 465,
+      "braziers": 0,
+      "p95Ms": 19.2,
+      "width": 1920,
+      "height": 1080,
+      "level": "high",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti Laptop GPU (0x000024E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    }
+  },
+  {
+    "build": "arsenal",
+    "equipped": {
+      "frames": 300,
+      "fps": 59.82,
+      "medianMs": 16.5,
+      "writes": 0,
+      "redraws": 0,
+      "streamFrames": 0,
+      "streamMs": 0,
+      "over25": 1,
+      "medianDraws": 67,
+      "sceneMeshes": 465,
+      "braziers": 0,
+      "p95Ms": 19.9,
+      "width": 1920,
+      "height": 1080,
+      "level": "high",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti Laptop GPU (0x000024E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    }
+  },
+  {
+    "build": "legends",
+    "equipped": {
+      "frames": 300,
+      "fps": 59.95,
+      "medianMs": 16.5,
+      "writes": 0,
+      "redraws": 0,
+      "streamFrames": 0,
+      "streamMs": 0,
+      "over25": 1,
+      "medianDraws": 67,
+      "sceneMeshes": 465,
+      "braziers": 0,
+      "p95Ms": 19.7,
+      "width": 1920,
+      "height": 1080,
+      "level": "high",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti Laptop GPU (0x000024E0) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    }
+  }
+]

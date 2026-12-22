@@ -1,0 +1,23 @@
+[
+  {
+    "view": "first",
+    "speed": 5.9943927561057535,
+    "speedDeviation": 0.022136130259295686,
+    "maxHeightError": 0,
+    "p95": 18.200000047683716
+  },
+  {
+    "view": "third",
+    "speed": 5.994465037817334,
+    "speedDeviation": 0.021702240850046507,
+    "maxHeightError": 0,
+    "p95": 17.800000071525574
+  },
+  {
+    "view": "overhead",
+    "speed": 5.994383623284475,
+    "speedDeviation": 0.02207293936010005,
+    "maxHeightError": 0,
+    "p95": 17.899999976158142
+  }
+]

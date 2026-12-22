@@ -1,0 +1,60 @@
+{
+  "pitch": 0.46,
+  "turns": [
+    {
+      "mode": "first",
+      "input": "mouse",
+      "turn": 0.6000000000000005,
+      "spread": 0.001619431910262925
+    },
+    {
+      "mode": "first",
+      "input": "touch",
+      "turn": 0.6000000000000002,
+      "spread": 0.001619431910262925
+    },
+    {
+      "mode": "first",
+      "input": "stick",
+      "turn": 0.6000000000000003,
+      "spread": 0.001619431910262925
+    },
+    {
+      "mode": "third",
+      "input": "mouse",
+      "turn": 0.6000000000000003,
+      "spread": 0.001619431910262703
+    },
+    {
+      "mode": "third",
+      "input": "touch",
+      "turn": 0.6000000000000005,
+      "spread": 0.001619431910262925
+    },
+    {
+      "mode": "third",
+      "input": "stick",
+      "turn": 0.6000000000000005,
+      "spread": 0.001619431910262925
+    },
+    {
+      "mode": "overhead",
+      "input": "mouse",
+      "turn": 0.5999999999999952,
+      "spread": 0.0016194319102633692
+    },
+    {
+      "mode": "overhead",
+      "input": "touch",
+      "turn": 0.5999999999999881,
+      "spread": 0.001619431910262925
+    },
+    {
+      "mode": "overhead",
+      "input": "stick",
+      "turn": 0.5999999999999881,
+      "spread": 0.001619431910262925
+    }
+  ],
+  "release": 0.9999989119797353
+}

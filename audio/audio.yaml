@@ -1,0 +1,53 @@
+project: the-wilds
+title: The Wilds - Forest and dungeon sounds
+takes: {sfx: 2}
+clean: true
+sfx_loudness_db: -18
+sfx_negative: "music, singing, human speech, voices, low quality, distortion, clipping, silence, background noise"
+sfx:
+  - id: growl
+    seconds: 1.5
+    prompt: "A large grey wolf gives a short menacing throaty growl, lip curling into a snarl. Close, isolated, real animal, clean field recording."
+  - id: howl
+    seconds: 4
+    prompt: "One lone wolf howls mournfully, rising then trailing off with a faint natural echo in a mountain valley at night. Clear isolated field recording."
+  - id: bird
+    pick: 1
+    seconds: 2
+    prompt: "One woodland songbird whistles three short high clear chirps in the distance, quiet spring forest, clean field recording."
+  - id: thunder
+    pick: 1
+    seconds: 5
+    prompt: "Thunder cracks then rolls low across a wide mountain valley, gradually fading away into silence. Isolated deep thunderclap without rain."
+  - id: chop
+    seconds: 1
+    prompt: "A single sharp heavy axe strike into a solid pine log, woody thunk with a crisp splintering crack. Dry close up foley, one impact."
+  - id: timber
+    pick: 1
+    seconds: 3
+    prompt: "A large pine tree topples, splintering wood snaps and crackles, branches rustle and the trunk lands with a heavy thud on the forest floor."
+  - id: mine
+    pick: 1
+    seconds: 1
+    prompt: "Single iron pickaxe hitting hard stone with a bright metal clink followed by tiny rock fragments scattering, isolated dry close foley."
+  - id: roar
+    seconds: 2
+    prompt: "One angry grizzly bear gives a deep powerful guttural roar with a breathy decay. Clear wildlife recording, isolated on quiet background."
+  - id: chest
+    seconds: 1.6
+    prompt: "Treasure chest opening, a sharp metallic latch clicks, a short heavy wooden hinge creak and the lid clunks to a stop. Close crisp foley."
+  - id: shrine
+    seconds: 3
+    prompt: "Single deep resonant bronze temple bell strike, shimmering glass harmonics bloom and slowly fade in a stone cavern, clear magical reverberation."
+  - id: stairs
+    seconds: 2.5
+    prompt: "Heavy ancient stone door scraping across stone, low rumble of rock, followed by a short echoing thud in a cave."
+  - id: drip
+    seconds: 1.5
+    prompt: "Single clear water droplet plinks into a still underground pool with a gentle echo in a spacious cave, quiet background."
+  - id: rattle
+    seconds: 1.2
+    prompt: "Dry bones knocking together in a rapid brittle clatter, a little rattle of loose bones in a stone crypt. Isolated foley."
+  - id: trap
+    seconds: 1
+    prompt: "Sharp sudden metallic snap of a sprung mechanical spike trap with a tiny metal rattle. One quick impact, dry clean sound effect."
