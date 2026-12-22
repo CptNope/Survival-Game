@@ -234,11 +234,11 @@ test('models: one mesh per place, solid where you would expect, and none of them
     const cases = [first('tower'), first('waystone'), ...REGION_IDS.map(region => first('den', region)), ...REGION_IDS.map(region => first('haven', region))];
     for (const poi of cases) {
         const mesh = createPoiModel(scene, poi);
-        assert.ok(mesh.getTotalVertices() > 100 && mesh.getTotalVertices() < 4000, `${poi.name}: ${mesh.getTotalVertices()} vertices`);
+        assert.ok(mesh.getTotalVertices() > 100 && mesh.getTotalIndices() / 3 < 6000, `${poi.name}: ${mesh.getTotalVertices()} vertices`);
         assert.equal(mesh.metadata.poi, poi.id);
         assert.equal(mesh.isPickable, false);
         assert.ok(mesh.getVerticesData(BABYLON.VertexBuffer.ColorKind), 'coloured by vertex');
-        assert.equal(mesh.getChildMeshes().length, poi.kind === 'waystone' ? 1 : 0, 'only a waystone carries a rune');
+        assert.equal(mesh.getChildMeshes().filter(m=>m.isVisible).length, poi.kind === 'waystone' ? 1 : 0, 'only a waystone carries a rune');
         const box = mesh.getBoundingInfo().boundingBox;
         assert.ok(box.minimum.y > -2.5 && box.maximum.y < 12 && box.maximum.y > .8, `${poi.name} stands on the ground`);
     }
@@ -257,7 +257,7 @@ test('models appear as you come near, go as you leave, and trees keep off the do
     assert.ok(!pois.meshes.has(den.id) && mesh.isDisposed(), 'gone at 400 m');
     const tower = first('tower');
     stand(tower, 100, 0); tick();
-    assert.equal(pois.meshes.get(tower.id).checkCollisions, true, 'a tower is solid');
+    assert.ok(pois.meshes.get(tower.id).getChildMeshes().some(m=>m.checkCollisions && !m.isVisible),'a tower keeps its hidden collision hull');
     assert.equal(pois.isClearing(tower.x + 6, tower.z), true);
     assert.equal(pois.isClearing(tower.x + 40, tower.z), false);
     // The exploration system, which terrain asks, passes the question on.
@@ -675,7 +675,7 @@ test('models for the new places, and the mound over a cache', () => {
     for (const kind of ['trader', 'shrine', 'cairn', 'wreck']) {
         const poi = ALL.find(one => one.kind === kind), mesh = createPoiModel(scene, poi);
         assert.equal(mesh.metadata.poi, poi.id);
-        assert.ok(mesh.getTotalVertices() > 300 && mesh.getTotalVertices() < 4000, `${kind}: ${mesh.getTotalVertices()}`);
+        assert.ok(mesh.getTotalVertices() > 300 && mesh.getTotalIndices() / 3 < 6000, `${kind}: ${mesh.getTotalVertices()}`);
         assert.ok(mesh.getVerticesData(BABYLON.VertexBuffer.ColorKind));
         const box = mesh.getBoundingInfo().boundingBox;
         assert.ok(box.minimum.y > -.5 && box.maximum.y > (kind === 'wreck' ? 6 : 2), `${kind} is ${box.maximum.y.toFixed(1)} tall`);

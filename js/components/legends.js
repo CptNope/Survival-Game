@@ -1,6 +1,7 @@
 import { LEGENDS, LEGEND_LIST, WAKE_RADIUS, LEASH, lairFor, marksPassed } from '../legends.js';
 import { CREATURES } from '../creatures.js';
-import { V, ellipsoid, branch, finish, seededRandom } from '../models/wilderness.js';
+import { branch, ellipsoid, joinLair } from '../models/pois.js';
+import { V, seededRandom } from '../models/wilderness.js';
 
 const STONE = {tundra: [.72, .80, .88], desert: [.70, .52, .32], marsh: [.30, .36, .26]};
 
@@ -18,7 +19,7 @@ function createLairModel(scene, region) {
         pieces.push(branch(scene, from, from.add(V((random() - .5) * 1.3, .1 + random() * .25, (random() - .5) * 1.3)), .07, bone, random, .05));
     }
     pieces.push(ellipsoid(scene, 'lair-skull', V(0, .32, 0), V(.34, .28, .4), bone, random));
-    const mesh = finish(scene, pieces, 'legend-lair');
+    const mesh = joinLair(scene, pieces);
     mesh.isPickable = false;
     return mesh;
 }

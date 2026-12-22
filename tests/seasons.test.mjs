@@ -578,9 +578,10 @@ test('a loaded chunk is repainted in place: ground and grass change, heights do 
         game.terrainSystem = terrain;
         terrain.setupSharedMaterials = TerrainSystem.prototype.setupSharedMaterials;
         const chunks = [[1, 1], [2, 1], [1, 2]].map(([x, z]) => {
-            const mesh = BABYLON.MeshBuilder.CreateGround(`terrain_${x}_${z}`, {width: 32, height: 32, subdivisions: 6, updatable: true}, scene);
-            mesh.position.x = x * 32; mesh.position.z = z * 32;
-            terrain.applyHeightMap(mesh);
+        const sample={heights:new Float32Array(41*41),colors:new Float32Array(41*41*4)};
+        terrain.sampleStrip(x,z,sample,0,1);
+        terrain.shapeGround(x,z,sample);
+        const mesh=terrain.buildGround(x,z,sample);
             const chunk = {mesh, x, z, groundCover: terrain.createGroundCover(x, z)};
             terrain.chunkMap.set(`${x},${z}`, chunk);
             return chunk;
@@ -598,7 +599,8 @@ test('a loaded chunk is repainted in place: ground and grass change, heights do 
         game.seasons.timer = 9;
         game.seasons.update(.016);
         assert.equal(game.seasons.queue.length, 2, 'one chunk a frame');
-        game.seasons.update(.016); game.seasons.update(.016); game.seasons.update(.016);
+        for(let i=0;i<100&&(game.seasons.painting||game.seasons.queue.length);i++)game.seasons.update(.016);
+        assert.ok(!game.seasons.painting,'all row batches published');
         assert.equal(game.seasons.queue.length, 0);
         const winter = snapshot();
         for (let i = 0; i < chunks.length; i++) {
@@ -611,9 +613,10 @@ test('a loaded chunk is repainted in place: ground and grass change, heights do 
             assert.ok(white > ground.length / 4 * .8, 'snow on the ground');
         }
         // A chunk generated now is born in winter colours, the same as a repainted one.
-        const fresh = BABYLON.MeshBuilder.CreateGround('fresh', {width: 32, height: 32, subdivisions: 6, updatable: true}, scene);
-        fresh.position.x = 32; fresh.position.z = 32;
-        terrain.applyHeightMap(fresh);
+        const winterSample={heights:new Float32Array(41*41),colors:new Float32Array(41*41*4)};
+        terrain.sampleStrip(1,1,winterSample,0,1);
+        terrain.shapeGround(1,1,winterSample);
+        const fresh=terrain.buildGround(1,1,winterSample);
         alike(colours(fresh), winter[0][0], 'born in winter colours');
 
         // A restored save repaints everything at once, and a missing chunk is skipped.

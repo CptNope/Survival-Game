@@ -33,12 +33,21 @@ export function cameraRig(mode, eye, yaw, pitch, distance) {
 // Pull the camera in towards the player until nothing solid is in the way.
 // `clear(x, y, z)` says whether a point is open air.
 export function clampRig(rig, anchor, clear, steps = 12) {
-    let best = .12;
+    let best = 0;
+    const safe=t=>clear(anchor.x+(rig.position.x-anchor.x)*t,anchor.y+(rig.position.y-anchor.y)*t,anchor.z+(rig.position.z-anchor.z)*t);
     for (let step = 1; step <= steps; step++) {
         const t = step / steps;
         const x = anchor.x + (rig.position.x - anchor.x) * t, y = anchor.y + (rig.position.y - anchor.y) * t,
             z = anchor.z + (rig.position.z - anchor.z) * t;
-        if (!clear(x, y, z)) break;
+        if (!clear(x, y, z)) {
+            let hi=t;
+            for(let n=0;n<7;n++) {
+                const mid=(best+hi)/2;
+                if(safe(mid)) best=mid;
+                else hi=mid;
+            }
+            break;
+        }
         best = t;
     }
     return {
@@ -62,4 +71,14 @@ export function coneTarget(origin, yaw, candidates, reach, halfAngle = 1.05) {
         if (score < bestScore) { best = candidate; bestScore = score; }
     }
     return best;
+}
+
+// Closed-form critically damped spring for the follow distance. Preserve
+// wheel velocity between ticks so repeated scrolling doesn't kick the rig.
+export function followZoom(distance,velocity,goal,dt) {
+    const rate=24, gap=distance-goal, momentum=velocity+gap*rate;
+    const decay=Math.exp(-rate*dt);
+    const current=goal+(gap+momentum*dt)*decay;
+    if (gap*(current-goal)<=0 || Math.abs(current-goal)<.0001) return [goal,0];
+    return [current,(velocity-momentum*rate*dt)*decay];
 }

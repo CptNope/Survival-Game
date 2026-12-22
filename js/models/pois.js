@@ -1,31 +1,182 @@
 // Models for the points of interest: a watchtower, a waystone, a den, four
 // havens, a trader's camp, a shrine, a cairn with its cache, and a wreck. Like everything else out here they are low-poly shapes built in
 // code, merged into one mesh each and coloured by vertex.
-import { V, ellipsoid, branch, finish, colorMesh, seededRandom } from './wilderness.js';
+import { paintedData, keepCollision } from './camp.js';
+import { V, seededRandom } from './wilderness.js';
 
 const WOOD = [.36, .25, .15], WOOD_DARK = [.24, .17, .11], STONE = [.43, .45, .46], BONE = [.86, .83, .74];
 const EARTH = {meadow: [.33, .26, .17], tundra: [.80, .85, .90], desert: [.74, .59, .37], marsh: [.24, .27, .18]};
 const ROOF = {meadow: [.42, .22, .16], tundra: [.30, .36, .46], desert: [.62, .36, .20], marsh: [.26, .30, .22]};
 
-function box(scene, name, position, size, color, random, rotationY = 0) {
-    const mesh = BABYLON.MeshBuilder.CreateBox(name, {width: size.x, height: size.y, depth: size.z}, scene);
-    mesh.position.copyFrom(position);
-    mesh.rotation.y = rotationY;
-    return colorMesh(mesh, color, random);
+// Keep the region-specific sizes, paint and random sequence, but assemble
+// triangles in memory. Only the finished mesh and solid hull need GPU buffers.
+const shapes = new Map();
+function shape(key,create) {
+    if (shapes.has(key)) return shapes.get(key);
+    const raw=create(), count=raw.indices.length;
+    const positions=new Float32Array(count*3), normals=new Float32Array(count*3);
+    const indices=new Uint16Array(count);
+    for(let i=0;i<count;i++) {
+        indices[i]=i;
+        for(let k=0;k<3;k++) positions[3*i+k]=raw.positions[3*raw.indices[i]+k];
+    }
+    BABYLON.VertexData.ComputeNormals(positions,indices,normals);
+    const data={positions,normals,count};
+    shapes.set(key,data);
+    return data;
 }
 
-function disc(scene, name, position, diameter, height, color, random, sides = 10) {
-    const mesh = BABYLON.MeshBuilder.CreateCylinder(name, {height, diameter, tessellation: sides}, scene);
-    mesh.position.copyFrom(position);
-    return colorMesh(mesh, color, random);
+function part(geometry,position,scaling,color,random) {
+    const paint=new Float32Array(geometry.count*4);
+    for (let i=0;i<paint.length;i+=12) {
+        const shade=.88+random()*.22;
+        for(let j=i;j<i+12;j+=4) {
+            paint[j]=color[0]*shade; paint[j+1]=color[1]*shade;
+            paint[j+2]=color[2]*shade; paint[j+3]=1;
+        }
+    }
+    return {geometry,position,scaling,rotation:V(0,0,0),paint};
 }
 
-function cone(scene, name, position, diameter, height, color, random, sides = 4) {
-    const mesh = BABYLON.MeshBuilder.CreateCylinder(name, {height, diameterBottom: diameter, diameterTop: 0, tessellation: sides}, scene);
-    mesh.position.copyFrom(position);
-    mesh.rotation.y = Math.PI / 4;
-    return colorMesh(mesh, color, random);
+function box(scene,name,position,size,color,random,rotationY=0) {
+    const p=part(shape('box',()=>BABYLON.VertexData.CreateBox({size:1})),position,size,color,random);
+    p.rotation.y=rotationY;
+    return p;
 }
+
+function ellipsoid(scene,name,position,size,color,random) {
+    return part(shape('rock',()=>BABYLON.VertexData.CreateIcoSphere({radius:1,subdivisions:1,flat:true})),position,size,color,random);
+}
+
+function cylinder(sides,top=1) {
+    return shape(sides+'/'+top,()=>BABYLON.VertexData.CreateCylinder({height:1,diameterBottom:1,diameterTop:top,tessellation:sides}));
+}
+
+function disc(scene,name,position,diameter,height,color,random,sides=10) {
+    return part(cylinder(sides),position,V(diameter,height,diameter),color,random);
+}
+
+function cone(scene,name,position,diameter,height,color,random,sides=4) {
+    // Babylon gives a cone tip a tiny fixed diameter. Compute those normals
+    // locally, before translation can round both ends of a tiny edge together.
+    const geometry=shape('cone/'+sides+'/'+diameter+'/'+height,()=>BABYLON.VertexData.CreateCylinder({
+        diameterBottom:diameter,diameterTop:0,height,tessellation:sides
+    }));
+    const p=part(geometry,position,V(1,1,1),color,random);
+    p.localNormals=true;
+    p.rotation.y=Math.PI/4;
+    return p;
+}
+
+function branch(scene,start,end,width,color,random,top=width*.55) {
+    const delta=end.subtract(start);
+    const p=part(cylinder(7,top/width),start.add(end).scale(.5),V(width,delta.length(),width),color,random);
+    p.quaternion=BABYLON.Quaternion.FromUnitVectorsToRef(BABYLON.Axis.Y,delta.normalize(),new BABYLON.Quaternion());
+    return p;
+}
+
+const details=new Map();
+function detailFor(name) {
+    const kind=name.slice(4);
+    if (!details.has(kind)) details.set(kind,paintedData('detail'+kind[0].toUpperCase()+kind.slice(1)));
+    return details.get(kind);
+}
+
+export function warmPlaces() {
+    for(const kind of ['tower','waystone','den','orchard','spring','oasis','hut','trader','shrine','cairn','cache','wreck'])
+        detailFor('poi-'+kind);
+}
+
+// The pieces have one vertex per triangle corner. Compute each face once,
+// preserving the float32 rounding between Babylon's two normalizations.
+function flatNormals(p,n,start,end) {
+    for(let i=start;i<end;i+=9){
+        const ax=p[i]-p[i+3],ay=p[i+1]-p[i+4],az=p[i+2]-p[i+5];
+        const bx=p[i+6]-p[i+3],by=p[i+7]-p[i+4],bz=p[i+8]-p[i+5];
+        let x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;
+        const len=Math.sqrt(x*x+y*y+z*z)||1;
+        x=Math.fround(x/len);y=Math.fround(y/len);z=Math.fround(z/len);
+        const second=Math.sqrt(x*x+y*y+z*z)||1;
+        n[i]=n[i+3]=n[i+6]=x/second;
+        n[i+1]=n[i+4]=n[i+7]=y/second;
+        n[i+2]=n[i+5]=n[i+8]=z/second;
+    }
+}
+
+function finish(scene,pieces,name,detail=detailFor(name)) {
+    const B=BABYLON, data=new B.VertexData();
+    const baseCount=pieces.reduce((n,p)=>n+p.geometry.count,0);
+    const count=baseCount+(detail?.indices.length ?? 0);
+    data.positions=new Float32Array(count*3);
+    data.normals=new Float32Array(count*3);
+    data.colors=new Float32Array(count*4);
+    data.indices=new Uint16Array(count);
+    for(let i=0;i<count;i++) data.indices[i]=i;
+
+    let offset=0;
+    const point=V(0,0,0), result=V(0,0,0);
+    for(const p of pieces) {
+        if (p.baked) {
+            data.positions.set(p.geometry.positions,offset*3);
+            data.normals.set(p.geometry.normals,offset*3);
+            data.colors.set(p.paint,offset*4);
+            offset+=p.geometry.count;
+            continue;
+        }
+        const quat=p.quaternion || B.Quaternion.FromEulerVector(p.rotation);
+        const transform=B.Matrix.Compose(p.scaling,quat,p.position);
+        const {positions,normals}=p.geometry;
+        // Compose only produces affine matrices, so w is always one.
+        const m=transform.m, dest=data.positions;
+        for(let i=0,j=offset*3;i<positions.length;i+=3,j+=3) {
+            const x=positions[i],y=positions[i+1],z=positions[i+2];
+            dest[j]=x*m[0]+y*m[4]+z*m[8]+m[12];
+            dest[j+1]=x*m[1]+y*m[5]+z*m[9]+m[13];
+            dest[j+2]=x*m[2]+y*m[6]+z*m[10]+m[14];
+        }
+        // The original ico-spheres were scaled by their world transform.
+        // All other primitives had their dimensions baked before rotation.
+        if (p.localNormals || p.geometry===shapes.get('rock')) {
+            for(let i=0;i<normals.length;i+=9) {
+                point.copyFromFloats(normals[i],normals[i+1],normals[i+2]);
+                B.Vector3.TransformNormalToRef(point,transform,result);
+                result.normalize();
+                const j=offset*3+i;
+                result.toArray(data.normals,j);
+                result.toArray(data.normals,j+3);
+                result.toArray(data.normals,j+6);
+            }
+        } else {
+            flatNormals(data.positions,data.normals,3*offset,3*(offset+p.geometry.count));
+        }
+        data.colors.set(p.paint,offset*4);
+        offset+=p.geometry.count;
+    }
+    if(detail) {
+        data.positions.set(detail.positions,baseCount*3);
+        data.normals.set(detail.normals,baseCount*3);
+        data.colors.set(detail.colors,baseCount*4);
+    }
+    const mesh=new B.Mesh(name,scene);
+    data.applyToMesh(mesh);
+    mesh.material=new B.StandardMaterial(name+'-mat',scene);
+    mesh.material.diffuseColor=B.Color3.White();
+    mesh.material.specularColor=B.Color3.Black();
+    mesh.metadata={model:name};
+    if(['poi-tower','poi-waystone','poi-hut'].includes(name)) {
+        const hull=new B.Mesh(name+'-collision',scene);
+        hull.setVerticesData(B.VertexBuffer.PositionKind,data.positions.subarray(0,baseCount*3));
+        hull.setIndices(data.indices.subarray(0,baseCount));
+        keepCollision(mesh,hull);
+        mesh.metadata.hull=hull;
+    }
+    return mesh;
+}
+
+// The lair is made from the same painted pieces, without a detail mesh.
+export { branch, ellipsoid, box, shape, part };
+export const joinStatic=(scene,pieces,name)=>finish(scene,pieces,name,null);
+export const joinLair=(scene,pieces)=>finish(scene,pieces,'legend-lair',null);
 
 const ring = (count, radius, each, offset = 0) =>
     Array.from({length: count}, (_, n) => each(Math.cos(n / count * Math.PI * 2 + offset) * radius, Math.sin(n / count * Math.PI * 2 + offset) * radius, n));
@@ -174,7 +325,6 @@ function trader(scene, random) {
     pieces.push(box(scene, 'cart-bed', V(-2.2, .95, -.4), V(2.6, .22, 1.5), WOOD, random));
     pieces.push(box(scene, 'cart-side-near', V(-2.2, 1.3, .32), V(2.6, .5, .08), WOOD_DARK, random));
     pieces.push(box(scene, 'cart-side-far', V(-2.2, 1.3, -1.12), V(2.6, .5, .08), WOOD_DARK, random));
-    pieces.push(ellipsoid(scene, 'cart-cover', V(-2.2, 1.95, -.4), V(1.35, .85, .82), canvas, random));
     for (const z of [.5, -1.3]) {
         const wheel = disc(scene, 'cart-wheel', V(-2.5, .62, z), 1.24, .12, WOOD_DARK, random, 10);
         wheel.rotation.x = Math.PI / 2;

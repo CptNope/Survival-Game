@@ -1,3 +1,4 @@
+import { campMesh, keepCollision } from '../models/camp.js';
 // Craftable base structures with one merged mesh each; active meshes stream
 // around the player, while compact structure records are persisted by SaveSystem.
 import { SPIKES, PALISADE, WATCHFIRE, SMALL_PIECES, SMALL_GAP, isHunter, crossesPalisade } from '../defences.js';
@@ -34,23 +35,8 @@ function createModel(scene, type, item, material) {
         mesh.position.set(x,y,z); mesh.rotation.x = tilt;
         tint(mesh,shade);
     }
-    if (type === 'chest') {
-        // A banded box with a slightly proud lid.
-        beam('chest-body', 0,.42,0,1.5,.84,.95,'wood');
-        beam('chest-lid', 0,.93,0,1.6,.2,1.05,'roof');
-        beam('chest-band-left', -.5,.5,0,.12,1.02,1.0,'stone');
-        beam('chest-band-right', .5,.5,0,.12,1.02,1.0,'stone');
-        beam('chest-latch', 0,.72,.5,.2,.24,.08,'ember');
-    }
-    if (type === 'garden') {
-        // A low timber frame filled with dark soil.
-        beam('garden-soil', 0,.16,0,2.5,.2,1.7,'soil');
-        beam('garden-front', 0,.2,.9,2.8,.4,.14,'wood');
-        beam('garden-back', 0,.2,-.9,2.8,.4,.14,'wood');
-        beam('garden-left', -1.33,.2,0,.14,.4,1.8,'wood');
-        beam('garden-right', 1.33,.2,0,.14,.4,1.8,'wood');
-    }
-    if (type === 'shelter') {
+    if (type === 'shelter' && !item.ghost) {
+        // These eight simple shapes remain the original collision surface.
         beam('base-platform', 0,.12,0,4,.22,3.3,'wood');
         beam('rear-wall', 0,1.35,-1.5,4,2.65,.18,'wood');
         for (const x of [-1.85,1.85]) {
@@ -59,27 +45,11 @@ function createModel(scene, type, item, material) {
         }
         beam('sloping-roof', 0,2.85,-.05,4.5,.23,4,'roof',-.16);
         beam('sleep-mat', 0,.34,-.5,1.8,.1,1.35,'roof');
-    } else if (type === 'floor') {
-        beam('modular-floor',0,.13,0,4,.26,4,'wood');
-        for(let x of [-1.8,1.8]) beam('foundation-edge',x,.1,0,.25,.36,4,'roof');
-    } else if (type === 'wall') {
+    } else if (type === 'wall' && !item.ghost) {
+        // Retain the original five collision spans and two supports.
         for(let i=0;i<5;i++) beam('log-wall',0,.4+i*.55,0,4,.48,.42,'wood');
         for(let x of [-1.8,1.8]) beam('wall-support',x,1.4,0,.2,2.8,.6,'roof');
-    } else if (type === 'roof') {
-        beam('roof-slab',0,3.15,0,4.5,.25,4.5,'roof');
-        for(let x of [-1.8,1.8]) beam('roof-rafter',x,2.97,0,.26,.24,4,'wood');
-    } else if (type === 'spikes') {
-        // A low frame bristling with sharpened stakes, leaning outward.
-        beam('spike-frame-a', 0,.1,0,1.9,.16,.2,'wood');
-        beam('spike-frame-b', 0,.1,0,.2,.16,1.9,'wood');
-        for (let i=0;i<9;i++) {
-            const gx=i%3-1, gz=Math.floor(i/3)-1;
-            const stake=BABYLON.MeshBuilder.CreateCylinder('spike',{height:.95,diameterTop:0,diameterBottom:.17,tessellation:5},scene);
-            stake.position.set(gx*.62,.5,gz*.62);
-            stake.rotation.z=-gx*.32; stake.rotation.x=gz*.32;
-            tint(stake, i===4 ? 'wood' : 'point');
-        }
-    } else if (type === 'palisade') {
+    } else if (type === 'palisade' && !item.ghost) {
         // Seven sharpened logs side by side, with a rail lashed across them.
         for (let i=0;i<7;i++) {
             const x=-1.8+i*.6, tall=2.25+(i%2)*.22;
@@ -89,66 +59,15 @@ function createModel(scene, type, item, material) {
             tip.position.set(x,tall+.27,0); tint(tip,'point');
         }
         beam('palisade-rail', 0,1.35,.27,4.1,.2,.14,'roof');
-    } else if (type === 'watchfire') {
-        // An iron basket of coals on a tripod, head high.
-        for (let i=0;i<3;i++) {
-            const a=i*Math.PI*2/3;
-            const leg=BABYLON.MeshBuilder.CreateCylinder('watchfire-leg',{height:2.1,diameter:.13,tessellation:5},scene);
-            leg.position.set(Math.cos(a)*.42,1,Math.sin(a)*.42);
-            leg.rotation.z=Math.cos(a)*.4; leg.rotation.x=-Math.sin(a)*.4;
-            tint(leg,'wood');
-        }
-        const basket=BABYLON.MeshBuilder.CreateCylinder('watchfire-basket',{height:.42,diameterTop:.95,diameterBottom:.55,tessellation:7},scene);
-        basket.position.y=2.05; tint(basket,'ash');
-        const coals=BABYLON.MeshBuilder.CreateCylinder('watchfire-coals',{height:.3,diameterTop:.5,diameterBottom:.8,tessellation:7},scene);
-        coals.position.y=2.35; tint(coals,'ember');
-        for (let i=0;i<5;i++) {
-            const a=i*Math.PI*2/5;
-            const rock=BABYLON.MeshBuilder.CreateIcoSphere('watchfire-foot',{radius:.2,subdivisions:1,flat:true},scene);
-            rock.position.set(Math.cos(a)*.8,.12,Math.sin(a)*.8); tint(rock,'stone');
-        }
-    } else if (type === 'cookpot') {
-        // An iron pot hung from a crossbar over a bed of coals.
-        for (const x of [-.95,.95]) {
-            const post=BABYLON.MeshBuilder.CreateCylinder('pot-post',{height:1.7,diameter:.14,tessellation:5},scene);
-            post.position.set(x,.85,0); tint(post,'wood');
-        }
-        beam('pot-bar', 0,1.68,0,2.2,.12,.12,'wood');
-        beam('pot-chain', 0,1.38,0,.05,.5,.05,'ash');
-        const pot=BABYLON.MeshBuilder.CreateCylinder('pot',{height:.62,diameterTop:.95,diameterBottom:.68,tessellation:8},scene);
-        pot.position.y=.88; tint(pot,'ash');
-        const broth=BABYLON.MeshBuilder.CreateCylinder('pot-broth',{height:.06,diameter:.82,tessellation:8},scene);
-        broth.position.y=1.17; tint(broth,'soil');
-        for (let i=0;i<6;i++) {
-            const a=i*Math.PI/3;
-            const rock=BABYLON.MeshBuilder.CreateIcoSphere('pot-ring',{radius:.24,subdivisions:1,flat:true},scene);
-            rock.position.set(Math.cos(a)*.62,.14,Math.sin(a)*.62); tint(rock,'stone');
-        }
-        const coals=BABYLON.MeshBuilder.CreateCylinder('pot-coals',{height:.22,diameter:.75,tessellation:7},scene);
-        coals.position.y=.2; tint(coals,'ember');
-    } else if (type === 'fire') {
-        for (let i=0;i<8;i++) {
-            const a=i*Math.PI/4;
-            const rock=BABYLON.MeshBuilder.CreateIcoSphere('fire-ring', {radius:.34,subdivisions:1,flat:true},scene);
-            rock.position.set(Math.cos(a)*.85,.2,Math.sin(a)*.85);
-            tint(rock,'stone');
-        }
-        for (let i=0;i<3;i++) {
-            const log=BABYLON.MeshBuilder.CreateCylinder('firewood',{height:1.35,diameter:.2,tessellation:6},scene);
-            log.position.set(0,.25,0);log.rotation.z=Math.PI/2;
-            log.rotation.y=i*Math.PI/3;
-            tint(log,'wood');
-        }
-        const coal=BABYLON.MeshBuilder.CreateCylinder('coals',{height:.3,diameter:.7,tessellation:7},scene);
-        coal.position.y=.3; tint(coal,'ember');
     }
-    const mesh=BABYLON.Mesh.MergeMeshes(pieces,true,true);
+    const mesh=campMesh(scene,type);
     if (!mesh) return null;
     mesh.name='player-' + type + '-' + item.id;
     mesh.position.set(item.x,item.y,item.z);
     mesh.rotation.y=item.rotation;
     mesh.material=material;
-    mesh.checkCollisions=!item.ghost && (type==='shelter' || type==='wall' || type==='palisade');
+    mesh.checkCollisions=false;
+    if (pieces.length) keepCollision(mesh, BABYLON.Mesh.MergeMeshes(pieces,true,true));
     mesh.isPickable=false; // Do not block harvesting or targeting behind a structure.
     mesh.receiveShadows=false;
     return mesh;

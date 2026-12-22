@@ -1,7 +1,7 @@
 import { regionAt, wildlifeFor } from '../regions.js';
 import { ITEMS } from '../resources.js';
-import { createDeerModel, createRabbitModel, createWolfModel, animateDeer, animateRabbit } from '../models/wilderness.js';
-import { createCreatureModel } from '../models/creatures.js';
+import { createDeerModel, createRabbitModel, createWolfModel, animateDeer, animateRabbit, animateWolf } from '../models/wilderness.js';
+import { createCreatureModel, animateCavern } from '../models/creatures.js';
 import { Herd } from '../models/herd.js';
 import { CREATURES, ELITE, scaleFor, ALPHA, wolfBite, wolfName, nightWolf } from '../creatures.js';
 import { CreatureAI } from './creatures.js';
@@ -111,10 +111,12 @@ export class AnimalSystem {
             const nextX = animal.mesh.position.x + (Math.sin(heading) * pace + knockX) * dt;
             const nextZ = animal.mesh.position.z + (Math.cos(heading) * pace + knockZ) * dt;
             const barrier = build?.barrier?.(animal.mesh.position.x, animal.mesh.position.z, nextX, nextZ);
+            let moving = 0;
             if (barrier) {
                 build.batter(barrier, dt);
                 animal.mesh.rotation.y = heading;
             } else if (!this.game.terrainSystem.isWaterArea(nextX, nextZ)) {
+                moving = pace;
                 animal.mesh.position.x = nextX;
                 animal.mesh.position.z = nextZ;
                 animal.mesh.rotation.y = heading;
@@ -126,19 +128,29 @@ export class AnimalSystem {
             // Keep animal on terrain
             const terrainHeight = this.game.terrainSystem.getPerlinHeight(animal.mesh.position.x, animal.mesh.position.z);
             animal.mesh.position.y = terrainHeight;
-            if (animal.kind === 'rabbit') animateRabbit(animal, dt, speed);
-            else if (animal.kind === 'deer') animateDeer(animal, dt, speed);
-            else animal.gait += dt * speed;
+            if (animal.kind === 'rabbit') animateRabbit(animal, dt, speed, terrainHeight, moving);
+            else if (animal.kind === 'deer') animateDeer(animal, dt, speed, moving);
+            else {
+                animal.gait += dt * speed;
+                if (wolf && !animal.first) animateWolf(animal, dt, moving);
+            }
 
             if (wolf && distance < 2.7 && !this.game.playerSystem.isDead) {
                 animal.attackCooldown = (animal.attackCooldown || 0) - dt;
                 if (animal.attackCooldown <= 0) {
                     animal.attackCooldown = 2.25;
+                    if (animal.first) animal.bitePose = .31;
                     this.game.playerSystem.takeDamage(wolfBite(animal), animal.title || (animal.elite ? 'an alpha wolf' : 'a wolf'));
                     this.game.uiSystem?.showNotification?.('Wolf attack! Seek shelter or defend yourself');
                 }
             }
             
+            // The First Wolf hits immediately. Only its visible follow-through
+            // continues after contact, independently of the cooldown.
+            if (animal.first) {
+                animateCavern(animal, dt, moving / animal.mesh.scaling.x, 0, (animal.bitePose || 0) / .31);
+                animal.bitePose = Math.max(0, (animal.bitePose || 0) - dt);
+            }
             // Check if animal is dead
             if (animal.health <= 0) this.finish(animal, i);
         }
@@ -222,7 +234,8 @@ export class AnimalSystem {
         const seed = Math.floor(x * 1000 + z * 13);
         const def = CREATURES[kind] || CREATURES.deer;
         // The everyday three are copied; an alpha's dark coat is its own.
-        const model = !options.elite && this.herd?.has(kind) ? this.herd.spawn(kind, seed)
+        const model = options.first && kind === 'wolf' ? createCreatureModel(this.game.scene, 'first', seed)
+            : !options.elite && this.herd?.has(kind) ? this.herd.spawn(kind, seed)
             : def.brain ? createCreatureModel(this.game.scene, kind, seed)
             : kind === 'rabbit'
             ? createRabbitModel(this.game.scene, seed) : kind === 'wolf'

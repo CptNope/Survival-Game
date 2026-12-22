@@ -1,6 +1,6 @@
 // Pointer-based mobile controls. Desktop keyboard/mouse remain unchanged.
 // No virtual-gamepad dependency, rendering assets, or extra per-frame DOM writes.
-import { frameStep } from '../movement.js';
+import { MAX_STEP_SECONDS } from '../movement.js';
 
 export const TOUCH_DEAD_ZONE = 0.10;
 // Radians turned for each pixel dragged, at the menu's middle look speed.
@@ -51,8 +51,11 @@ export function trailOrigin(origin, x, y, leash) {
 // Push the camera the way the stick points. A full push travels unitsPerSecond;
 // less of a push, proportionally less.
 export function applyJoystick(camera, axes, unitsPerSecond, seconds) {
-    if (!axes || (!axes.x && !axes.y)) return;
-    const speed = frameStep(unitsPerSecond, seconds, camera.inertia);
+    if (!axes || (!axes.x && !axes.y) || !Number.isFinite(seconds) ||
+        !Number.isFinite(unitsPerSecond) || unitsPerSecond <= 0) return;
+    // PlayerSystem integrates the combined keyboard and stick velocity. A
+    // capped displacement here used to make stick sprint slower at 30 Hz.
+    const speed = unitsPerSecond * Math.min(MAX_STEP_SECONDS,Math.max(0,seconds));
     const heading = camera.rotation.y;
     const rightX = Math.cos(heading), rightZ = -Math.sin(heading);
     const forwardX = Math.sin(heading), forwardZ = Math.cos(heading);
@@ -365,10 +368,9 @@ export class TouchControls {
             button.classList.remove('pressed');
     }
 
-    update() {
+    update(seconds=(this.game.engine?.getDeltaTime?.() ?? 16) / 1000) {
         if (!this.enabled || this.game.paused || this.game.playerSystem.isDead) return;
         const player = this.game.playerSystem;
-        applyJoystick(player.camera, this.axes, player.moveSpeed,
-            (this.game.engine?.getDeltaTime?.() ?? 16) / 1000);
+        applyJoystick(player.camera, this.axes, player.moveSpeed, seconds);
     }
 }

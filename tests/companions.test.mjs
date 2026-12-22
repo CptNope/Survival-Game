@@ -210,7 +210,7 @@ test('the dog follows, stays when told, keeps out of water and catches up when l
         assert.ok(gap() > DOG.heel + 2, 'it takes a moment');
         run(dog, 5);
         assert.ok(gap() < DOG.heel + 1 && gap() > 1.5, 'then it is back at heel, not underfoot: ' + gap().toFixed(2));
-        assert.equal(dog.position.y, 2 + Math.abs(Math.sin(dog.gait)) * .07, 'feet on the ground');
+        assert.equal(dog.position.y, 2, 'feet on the ground');
 
         // Stay means stay.
         assert.equal(dog.toggleMode(), true);
@@ -311,7 +311,7 @@ test('the dog comes underground, stays out of the rock, and is saved with the ga
         dog.restore({tamed: true, health: 55, mode: 'follow'});
         camera.position.set(STARTER_DUNGEON.x + 3, 4, STARTER_DUNGEON.z + 3);
         dog.update(.05);
-        assert.equal(dog.position.y, 2 + Math.abs(Math.sin(dog.gait)) * .07);
+        assert.equal(dog.position.y, 2);
         dungeon.scanEntrances();
         dungeon.enter(STARTER_DUNGEON);
         game.animalSystem.animals = [];

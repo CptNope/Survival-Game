@@ -45,8 +45,7 @@ export function regionWeights(x, z) {
 }
 
 // The region a spot belongs to: whichever weighs most (meadow wins a tie).
-export function regionAt(x, z) {
-    const weights = regionWeights(x, z);
+export function regionAt(x, z, weights = regionWeights(x, z)) {
     let best = 'meadow';
     for (const id of FRONTIERS) if (weights[id] > weights[best]) best = id;
     return best;
@@ -61,10 +60,10 @@ export function regionStrength(x, z, id = regionAt(x, z)) {
 // Ground colour for a spot before shores and heights are painted over it.
 // `patch` (0..1) is the terrain's own light-and-dark mottling.
 // `grounds` swaps in a season's colours for the regions that have them.
-export function groundColor(x, z, patch, grounds = null) {
+export function groundColor(x, z, patch, grounds = null, raw = regionWeights(x, z)) {
     // Sharpen the blend so the ground changes where the trees and wildlife
     // do (at half weight) instead of smearing sand far into the meadow.
-    const raw = regionWeights(x, z), weights = {meadow: 1};
+    const weights = {meadow: 1};
     for (const id of FRONTIERS) { weights[id] = smooth((raw[id] - .25) / .5); weights.meadow -= weights[id]; }
     weights.meadow = Math.max(0, weights.meadow);
     let r = 0, g = 0, b = 0;

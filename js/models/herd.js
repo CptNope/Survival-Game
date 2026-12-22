@@ -4,7 +4,7 @@
 // geometry and materials and costs a fraction of that. (Nothing tints or
 // fades one of these three by its material; an alpha wolf, which is tinted,
 // is built on its own.)
-import { createDeerModel, createRabbitModel, createWolfModel } from './wilderness.js';
+import { animalRig, warmWoodland, createDeerModel, createRabbitModel, createWolfModel } from './wilderness.js';
 
 // How many different-looking originals each kind has.
 export const LOOKS = 3;
@@ -31,22 +31,31 @@ export class Herd {
 
     // Build every original now (during loading) rather than mid-stride.
     warm(kinds = Object.keys(BUILD)) {
+        warmWoodland();
         for (const kind of kinds) for (let look = 0; look < LOOKS; look++) this.original(kind, look);
     }
 
     // A new animal: {mesh, legs}, as the builders themselves return.
     spawn(kind, seed) {
         const whole = Math.abs(Math.floor(seed)) || 0, original = this.original(kind, whole % LOOKS);
-        const mesh = original.mesh.clone(original.mesh.name);
-        mesh.setEnabled(true);
+        // A herd member is one skinned mesh. Rebuild just its private pose
+        // instead of cloning the whole Babylon node and skeleton hierarchy.
+        const mesh = new BABYLON.Mesh(original.mesh.name,this.scene);
+        original.mesh.geometry.applyToMesh(mesh);
+        mesh.material=original.mesh.material;
+        mesh.numBoneInfluencers=original.mesh.numBoneInfluencers;
         // A copy shares its original's materials as well as its shape. The
         // game removes a dead animal with dispose(false, true), which would
-        // throw those shared materials away with it; a copy never does. (Its
-        // legs are disposed by this same call, on the same terms.)
+        // throw those shared materials away with it; a copy never does.
         const dispose = mesh.dispose;
         mesh.dispose = function (doNotRecurse) { return dispose.call(this, doNotRecurse, false); };
-        const legs = mesh.getChildTransformNodes(true).filter(node => /leg-pivot$/.test(node.name));
-        mesh.metadata = {...original.mesh.metadata, legs};
+        if (original.mesh.skeleton) {
+            const rig = animalRig(this.scene,kind);
+            mesh.skeleton = rig;
+            mesh.onDisposeObservable.add(() => rig.dispose());
+        }
+        const legs = mesh.skeleton?.bones.slice(1,5) ?? [];
+        mesh.metadata = {...original.mesh.metadata};
         return {mesh, legs};
     }
 

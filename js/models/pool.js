@@ -3,18 +3,24 @@
 // nothing and lets the GPU draw every copy in one call. Each kind has a
 // handful of variants, and every instance gets its own turn and size, so a
 // forest still looks hand-planted.
-import { createTreeModel, createRockModel, createOreModel, createPlantModel, tintFoliage } from './wilderness.js';
+import { createTreeModel, createRockModel, createOreModel, createPlantModel, prepareFieldData, tintFoliage } from './wilderness.js';
 
 export const VARIANTS = Object.freeze({
     pine: 6, oak: 5, snowpine: 4, bogtree: 4, deadwood: 3,
     rock: 6, ore: 3, fiber: 3, herb: 3, berry: 3, cactus: 3, mushroom: 3
 });
 const TREES = new Set(['pine', 'oak', 'snowpine', 'bogtree', 'deadwood']);
+const sourceSeed=(kind,variant)=>7919*(variant+1)+kind.length*131;
+
+export function modelVariant(kind, seed) {
+    return (Math.abs(Math.floor(seed)) || 0) % (VARIANTS[kind] || 3);
+}
 
 export class ModelPool {
     constructor(scene) {
         this.scene = scene;
         this.sources = new Map();
+        this.prepared = new Map();
         this.spawned = 0;
         // How the season colours leaves: (kind, index, base) => colour.
         this.tint = null;
@@ -26,20 +32,36 @@ export class ModelPool {
         let changed = 0;
         for (const [key, mesh] of this.sources) {
             const kind = key.split(':')[0];
-            if (TREES.has(kind) && tint && tintFoliage(mesh, kind, tint)) changed++;
+            if (TREES.has(kind) && tint && tintFoliage(mesh, kind, tint)) {
+                if(mesh.propGroup)mesh.propGroup.mesh.updateVerticesData('color',mesh.getVerticesData('color'));
+                changed++;
+            }
         }
         return changed;
+    }
+
+    // Prepare only CPU arrays while loading. No extra meshes, materials or
+    // GPU uploads until a chunk actually calls for the variant.
+    prepareFrontier() {
+        for(const kind of ['snowpine','bogtree','deadwood','mushroom','cactus']){
+            for(let i=0;i<VARIANTS[kind];i++){
+                const key=kind+':'+i;
+                if(!this.sources.has(key) && !this.prepared.has(key))
+                    this.prepared.set(key,prepareFieldData(sourceSeed(kind,i),kind));
+            }
+        }
     }
 
     // The hidden original that instances of (kind, variant) are drawn from.
     source(kind, variant) {
         const key = kind + ':' + variant;
         if (this.sources.has(key)) return this.sources.get(key);
-        const seed = 7919 * (variant + 1) + kind.length * 131;
-        const mesh = TREES.has(kind) ? createTreeModel(this.scene, seed, kind)
+        const seed=sourceSeed(kind,variant), prepared=this.prepared.get(key);
+        const mesh = TREES.has(kind) ? createTreeModel(this.scene, seed, kind,prepared)
             : kind === 'rock' ? createRockModel(this.scene, seed)
             : kind === 'ore' ? createOreModel(this.scene, seed)
-            : createPlantModel(this.scene, seed, kind);
+            : createPlantModel(this.scene, seed, kind,prepared);
+        this.prepared.delete(key);
         // The original itself is never seen, picked or bumped into.
         mesh.metadata = {...mesh.metadata, collides: Boolean(mesh.checkCollisions), pooled: true};
         mesh.isVisible = false;
@@ -54,8 +76,8 @@ export class ModelPool {
 
     // A placed copy. `seed` picks the variant and the copy's size.
     spawn(kind, seed) {
-        const count = VARIANTS[kind] || 3, whole = Math.abs(Math.floor(seed)) || 0;
-        const source = this.source(kind, whole % count);
+        const whole = Math.abs(Math.floor(seed)) || 0;
+        const source = this.source(kind, modelVariant(kind,seed));
         const mesh = source.createInstance(`${kind}-${this.spawned++}`);
         mesh.metadata = {model: source.metadata.model};
         mesh.isPickable = true;
@@ -71,6 +93,7 @@ export class ModelPool {
     }
 
     dispose() {
+        this.prepared.clear();
         for (const mesh of this.sources.values()) mesh.dispose(false, true);
         this.sources.clear();
     }

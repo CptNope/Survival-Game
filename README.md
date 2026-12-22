@@ -23,19 +23,21 @@ touch screen, and installs as an app.
 > **Enjoying it?** The game is free and open source. You can
 > [support it with a donation on itch.io](https://cptnope.itch.io/survival-game-web-demo/donate).
 
-## Pace 5 preview
+## The Wilds v0.18.0
 
-Follow the trail to Ember Camp and look for the guy ropes on the tent, the iron bands on the chest and the worn path through the grass. The earlier camp is on the left and the preview is on the right.
+Follow the trail to Ember Camp and look for the guy ropes on the tent, the iron bands on the chest and the worn path through the grass. The earlier camp is on the left and v0.18.0 is on the right.
 
 [![Ember Camp before and after the terrain, tent and chest updates](docs/pace-5/ember-camp.jpg)](docs/pace-5/README.md)
 
-Pace 5 is a **separate development build**. The play links above still open the released game. The preview revisits the explorer, wildlife, dungeon enemies, tools, buildings and sound, with movement and rendering changes across all three camera views.
+Press **V** to switch from first person to third person or overhead. Watch the explorer shift weight while turning, then draw the bow or carry a torch. The same animation and model pass covers wildlife, dungeon enemies, legendary creatures, tools and camp structures. Listen for falling timber in the forest and rattling bones underground.
 
-[See the comparisons and try Pace 5](docs/pace-5/README.md) · [Browse the checkpoint](https://github.com/CptNope/Survival-Game/tree/codex/pace-5-checkpoint) · [Read the performance report](https://github.com/CptNope/Survival-Game/blob/5803c51f69a3f1f8932e7b8adb07f70902251360/Pace-5-performance.md)
+The game now spreads terrain work over several frames as you travel. Heavy scenes can still hitch, especially in overhead view. Open the same site and browser profile to continue an existing save.
+
+[See before-and-after clips and source art](docs/pace-5/README.md) · [Browse the checkpoint](https://github.com/CptNope/Survival-Game/tree/codex/pace-5-checkpoint) · [Read the performance report](https://github.com/CptNope/Survival-Game/blob/5803c51f69a3f1f8932e7b8adb07f70902251360/Pace-5-performance.md)
 
 ## Contents
 
-- [Pace 5 preview](#pace-5-preview)
+- [The Wilds v0.18.0](#the-wilds-v0180)
 - [Links](#links)
 - [About](#about)
 - [How a session goes](#how-a-session-goes)
@@ -509,15 +511,15 @@ stateDiagram-v2
 
 | Part | Choice |
 | --- | --- |
-| **Engine** | [Babylon.js](https://www.babylonjs.com/), loaded from its CDN. Tests run against `babylonjs` 9.32.0 from npm |
+| **Engine** | [Babylon.js](https://www.babylonjs.com/) 9.32.0 ships with the game and matches the npm package used by the tests |
 | **Language** | Plain JavaScript as ES modules, with HTML and CSS. No framework and no build step |
-| **Size** | About 13,800 lines of JavaScript in 68 modules |
-| **Models** | Every tree, rock, creature and the explorer is low-poly geometry built in code. There are no model or texture downloads |
-| **Sound** | Synthesised in the browser with the Web Audio API |
+| **Size** | 89 JavaScript modules |
+| **Models** | Procedural geometry and compact meshes refined with TRELLIS and Blender ship as JavaScript modules |
+| **Sound** | 14 local MP3s and synthesised effects share the same Web Audio volume and mute controls |
 | **Saves** | `localStorage`, under `the-wilds-save-v1` and `the-wilds-settings-v1` |
 | **Offline** | A service worker caches the game's own files and the engine |
 | **Hosting** | GitHub Pages from `main`, and a zip of the same files on itch.io |
-| **Checks** | 346 unit tests on Node's test runner, plus a startup check in real desktop and mobile Chrome, run by GitHub Actions |
+| **Checks** | 470 tests on Node's test runner, plus a startup check in real desktop and mobile Chrome, run by GitHub Actions |
 
 ### How the code is arranged
 
@@ -650,8 +652,7 @@ cd Survival-Game
 python -m http.server 8000      # or: npx serve
 ```
 
-Then open `http://localhost:8000`. The engine comes from the Babylon.js CDN,
-so the first load needs a connection.
+Then open `http://localhost:8000`. The local server hosts Babylon.js alongside the game.
 
 ## Tests and checks
 
@@ -660,7 +661,7 @@ npm ci
 npm test
 ```
 
-`npm test` runs 346 unit tests on Node's built-in test runner. They cover the
+`npm test` runs 470 tests on Node's built-in test runner. They cover the
 rule modules directly and drive the systems on Babylon's `NullEngine`, which
 needs no browser or graphics card.
 
@@ -696,10 +697,12 @@ timeline
     9 December 2026 : v0.16.0 Smoother on phones
                     : v0.16.1 No more pausing at random on a phone
     10 December 2026 : v0.17.0 Controller support
+    22 December 2026 : v0.18.0 Art, sound and camera movement
 ```
 
 | Version | Date | What it brought | Pull requests |
 | --- | --- | --- | --- |
+| **v0.18.0** | 22 Dec 2026 | Refined models and animation, terrain and landmarks, forest and dungeon sounds, smoother movement in three views | 39, 40 |
 | **v0.17.0** | 10 Dec 2026 | Controller support: Xbox, PlayStation and Switch pads, with menus steered by the D-pad and hints in the pad's own button names | 38 |
 | **v0.16.1** | 9 Dec 2026 | The game no longer pauses when a phone's window loses focus, which on itch.io happened at a touch on the page around it | 37 |
 | **v0.16.0** | 9 Dec 2026 | Smoother on phones: steadier frames on every device, trunks you can walk round, and touch controls built for two thumbs | 36 |
@@ -2264,7 +2267,7 @@ ending, without touching anything else.
 
 #### Checked
 
-- 346 unit tests pass, 62 of them new. They cover the readings, the names,
+- 470 tests pass, 62 of them new. They cover the readings, the names,
   every rewording (checked against every keyboard phrase the game's hints
   use), the highlight geometry, each button's job, taking over and handing
   back, and the menus, driven through a stand-in pad and page.

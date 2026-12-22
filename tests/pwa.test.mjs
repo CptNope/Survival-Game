@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -36,5 +36,18 @@ test('PWA core asset list includes every imported game system',()=>{
     assert.ok(cache.includes(script),script+' is not precached');
   for(const png of ['icon-192x192.png','icon-512x512.png'])
     assert.ok(cache.includes(png));
-  assert.ok(cache.includes("cache.add(REMOTE_ENGINE)"),'cache the online engine when possible');
+  assert.ok(cache.includes("'./vendor/babylon.js'"),'the bundled engine is available offline');
+  for(const page of ['index.html','models.html','resources.html'])
+    assert.ok(read(page).includes('vendor/babylon.js'),page);
+  assert.ok(read('vendor/babylon.js').equals(read('node_modules/babylonjs/babylon.js')));
+});
+
+test('offline installation includes every game module and sound clip',()=>{
+  const cache=read('sw.js').toString();
+  for(const file of readdirSync(resolve(root,'js'),{recursive:true})){
+    if(file.endsWith('.js')) assert.ok(cache.includes("'./js/"+file.replaceAll('\\','/')+"'"),file);
+  }
+  for(const file of readdirSync(resolve(root,'audio'))){
+    if(file.endsWith('.mp3')) assert.ok(cache.includes("'"+file.slice(0,-4)+"'"),file);
+  }
 });

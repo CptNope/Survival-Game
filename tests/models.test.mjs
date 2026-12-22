@@ -34,14 +34,15 @@ test('deer gait moves diagonal legs together and feet remain near ground at rest
  const deer=createDeerModel(scene,1);deer.mesh.computeWorldMatrix(true);
  const bounds=deer.mesh.getHierarchyBoundingVectors();assert.ok(bounds.min.y>-.03 && bounds.min.y<.1);
  animateDeer(deer,.1,1);
- assert.equal(deer.legs[0].rotation.x,deer.legs[3].rotation.x);
- assert.ok(Math.abs(deer.legs[0].rotation.x+deer.legs[1].rotation.x)<1e-8);
+ const legs=deer.legs.map(b=>b.rotation.x);
+ assert.ok(legs[0]*legs[3]>0 && legs[1]*legs[2]>0 && legs[0]*legs[1]<0,'diagonal leg bones swing together');
  } finally {engine.dispose();}
 });
-test('combat recognizes deer geometry below leg pivots',()=>{
+test('combat recognizes the skinned deer mesh',()=>{
  const {engine,scene}=fixture();try {
  const deer={...createDeerModel(scene,1),health:30};
- const hitMesh=deer.legs[0].getChildMeshes()[0];
+ const hitMesh=deer.mesh;
+ assert.ok(hitMesh.skeleton && hitMesh.getChildMeshes().length===0);
  const game={inventorySystem:{inventory:{ironTools:0}},paused:false,playerSystem:{isDead:false},animalSystem:{animals:[deer]},pickTarget:()=>({hit:true,pickedMesh:hitMesh})};
  new CombatSystem(game).tryAttack();assert.equal(deer.health,20);
  game.inventorySystem.inventory.ironTools=1;new CombatSystem(game).tryAttack();assert.equal(deer.health,2);

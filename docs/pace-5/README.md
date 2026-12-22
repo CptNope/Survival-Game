@@ -1,8 +1,8 @@
-# The Wilds · Pace 5 preview
+# The Wilds · Behind v0.18.0
 
-[Back to the released game](../../README.md) · [Download the preview ZIP](https://github.com/CptNope/Survival-Game/archive/5803c51f69a3f1f8932e7b8adb07f70902251360.zip) · [Browse the source](https://github.com/CptNope/Survival-Game/tree/5803c51f69a3f1f8932e7b8adb07f70902251360)
+[Back to the released game](../../README.md) · [Download the source checkpoint](https://github.com/CptNope/Survival-Game/archive/5803c51f69a3f1f8932e7b8adb07f70902251360.zip) · [Browse the source](https://github.com/CptNope/Survival-Game/tree/5803c51f69a3f1f8932e7b8adb07f70902251360)
 
-Pace 5 brings the art, animation, audio and performance work together in one playable snapshot. It keeps the existing world seed, progression and controls. The pictures and videos compare each refinement with its earlier build, **before on the left and after on the right**. The creature and equipment clips use a separate stage so you can see the motion up close.
+Pace 5 is the development snapshot behind v0.18.0. The comparisons and stress tests below were recorded on that snapshot. It keeps the existing world seed, progression and controls. The pictures and videos compare each refinement with its earlier build, **before on the left and after on the right**. The creature and equipment clips use a separate stage so you can see the motion up close.
 
 ## Try it locally
 

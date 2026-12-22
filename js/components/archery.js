@@ -1,3 +1,4 @@
+import { poseDraw } from '../models/tools.js';
 import { BOW, drawAmount, drawPower, arrowDamage, segmentHit, aimVector, assistAim } from '../archery.js';
 import { CREATURES } from '../creatures.js';
 import { cellOf, isOpen } from '../dungeon.js';
@@ -146,7 +147,8 @@ export class ArcherySystem {
         if (this.game.paused) return;
         dt = Math.min(Math.max(Number.isFinite(dt) ? dt : 0, 0), .05);
         this.poseBow();
-        if (this.meter) {
+        if (this.meter && (this.drawing || this.meterDrawing!==this.drawing)) {
+            this.meterDrawing=this.drawing;
             const amount = this.amount();
             this.meter.style.opacity = this.drawing ? '1' : '0';
             this.meter.firstElementChild.style.width = Math.round(amount * 100) + '%';
@@ -221,18 +223,8 @@ export class ArcherySystem {
     poseBow() {
         if (!this.bow?.isEnabled()) return;
         const pull = this.amount();
-        if (this.bow.parent === this.game.playerSystem.camera) {
-            const side = this.game.effects?.sideScale?.() ?? 1;
-            // Held out to the left and canted, as an archer holds it.
-            this.bow.scaling.setAll(.3 * (.5 + .5 * side)); // Smaller on a narrow phone screen.
-            this.bow.position.set(-.3 * side, -.08, 1.05);
-            this.bow.rotation.set(0, .12, .3);
-        } else {
-            this.bow.scaling.setAll(.55);
-            this.bow.position.set(0, 0, .12);
-            this.bow.rotation.set(0, 0, 0);
-        }
-        this.nocked.position.set(0, 0, .12 - pull * .34); // Drawn back along the string.
+        poseDraw(this.bow,this.nocked,pull,this.bow.parent===this.game.playerSystem.camera,
+            this.game.effects?.sideScale?.() ?? 1);
     }
 
     dispose() {

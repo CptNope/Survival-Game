@@ -1,5 +1,7 @@
 // Main game class
+import { motionSeconds } from './movement.js';
 import { TerrainSystem } from './components/terrain.js';
+import { PropBatch, FieldPass } from './components/ground-batches.js';
 import { ExplorationSystem } from './components/exploration.js';
 import { UISystem } from './components/ui.js';
 import { AnimalSystem } from './components/animals.js';
@@ -216,6 +218,45 @@ export class SurvivalGame {
         this.shadowGenerator.bias = 0.001;
         this.shadowGenerator.normalBias = 0.03;
         this.shadowGenerator.darkness = 0.3;
+        // The sun uses a fixed orthographic volume. Reject only static
+        // casters entirely outside that light volume, even behind the camera.
+        const map=this.shadowGenerator.getShadowMap(), visible=[], trees=new Map();
+        const lightPass=new FieldPass(this.scene);
+        const planes=BABYLON.Frustum.GetPlanes(BABYLON.Matrix.Identity());
+        map.getCustomRenderList=(_face,casters,length)=>{
+            BABYLON.Frustum.GetPlanesToRef(this.shadowGenerator.getTransformMatrix(),planes);
+            let count=0;
+            for(let i=0;i<length;i++){
+                const mesh=casters[i];
+                if(!mesh.isVisible)continue;
+                // Deer also have skinned shadows. Refresh their root before
+                // testing and leave room for the animated head and limbs.
+                const moving=mesh.skeleton && !mesh.parent;
+                if(moving)mesh.computeWorldMatrix();
+                if(mesh.isWorldMatrixFrozen || moving){
+                    const sphere=mesh.getBoundingInfo().boundingSphere;
+                    const center=sphere.centerWorld, limit=-sphere.radiusWorld-(moving?4:1);
+                    let outside=false;
+                    for(let j=0;j<6;j++)if(planes[j].dotCoordinate(center)<limit){outside=true;break}
+                    if(outside)continue;
+                }
+                // Light and camera frusta differ. Keep a separate set of
+                // instance matrices for the light, including offscreen trees.
+                // A shaking or falling tree still casts its own moving shadow.
+                if(mesh.homeChunk && mesh.isAnInstance && mesh.isWorldMatrixFrozen && mesh.isEnabled()){
+                    const source=mesh.sourceMesh;
+                    let group=trees.get(source);
+                    if(!group){
+                        group=new PropBatch(source,this.terrainSystem?.fieldMaterial ?? source.material);
+                        trees.set(source,group);
+                    }
+                    group.include(mesh);
+                }else visible[count++]=mesh;
+            }
+            count=lightPass.finish(trees.values(),visible,count);
+            visible.length=count;
+            return visible;
+        };
         this.sunLight.diffuse = new BABYLON.Color3(1, 1, 0.8);
 
         // Sky light; the SkySystem tints it through the day.
@@ -243,13 +284,40 @@ export class SurvivalGame {
         // The automatic setting may switch shadows either way later on.
         if (this.quality?.choice === 'auto') looks.push([false, false, !was.shadows], [true, false, !was.shadows], [false, true, !was.shadows]);
         let drawn = 0;
+        const view=this.viewSystem, original=view.mode;
         try {
             for (const [lit, burning, shadows] of looks) {
                 torch.setEnabled(lit); fire.setEnabled(burning); sun.shadowEnabled = shadows;
-                this.scene.render();
+                this.scene.render(false);
+                drawn++;
+            }
+            // Use the real light state for the final pass. Let the renderer
+            // visit the avatar with both outside camera frusta, even on a
+            // restored save. No gameplay is simulated while warming up.
+            torch.setEnabled(was.torch); fire.setEnabled(was.fire); sun.shadowEnabled=was.shadows;
+            for (const mode of ['third','overhead','first']) {
+                view.setMode(mode,false);
+                view.update(1/60);
+                // Build the camera's first ray and its nearby picking data
+                // before play. No actions, targeting indicators or rewards.
+                if(mode!=='overhead')this.pickTarget(5);
+                if(mode==='first'){
+                    // Also prepare the batches outside the initial field of
+                    // view. Restore the heading before the final frame.
+                    const rotation=view.body.rotation, yaw=rotation.y;
+                    try {
+                        for(const angle of [-Math.PI/2,Math.PI,Math.PI/2]){
+                            rotation.y=yaw+angle;
+                            this.scene.render(false);
+                            drawn++;
+                        }
+                    } finally { rotation.y=yaw; }
+                }
+                this.scene.render(false);
                 drawn++;
             }
         } catch (error) { console.warn('Shader warm-up stopped early', error); }
+        if(view.mode!==original) view.setMode(original,false);
         torch.setEnabled(was.torch); fire.setEnabled(was.fire); sun.shadowEnabled = was.shadows;
         return drawn;
     }
@@ -268,7 +336,7 @@ export class SurvivalGame {
     pickTarget(range = 5) {
         if (this.viewSystem && !this.viewSystem.firstPerson) return this.viewSystem.pick(range);
         const ray = this.playerSystem.camera.getForwardRay(range);
-        return this.scene.pickWithRay(ray, withinReach(ray.origin, range));
+        return this.scene.pickWithRay(ray, withinReach(ray.origin, range, ray.direction));
     }
 
     applySettings() {
@@ -280,7 +348,7 @@ export class SurvivalGame {
 
     updateSettings(changes) {
         Object.assign(this.settings, changes);
-        this.applySettings();
+        if ('sensitivity' in changes || 'volume' in changes || 'muted' in changes) this.applySettings();
         saveSettings(this.settings);
     }
 
@@ -292,6 +360,8 @@ export class SurvivalGame {
         this.playerSystem.keys.jump = false;
         this.playerSystem.keys.descend = false;
         this.playerSystem.keys.sprint = false;
+        this.lastMotionStamp=null;
+        this.playerSystem.resetMovement();
         camera.cameraDirection.setAll(0);
         camera.cameraRotation.setAll(0);
         this.touchControls?.setPaused(value);
@@ -374,7 +444,10 @@ export class SurvivalGame {
         canvas.addEventListener('wheel', event => {
             if (this.paused) return;
             if (this.buildSystem.placing) this.buildSystem.rotatePlacement(event.deltaY > 0 ? 1 : -1);
-            else this.viewSystem.zoomBy(event.deltaY > 0 ? 1 : -1);
+            else {
+                const ticks=event.deltaMode===0 ? event.deltaY/100 : Math.sign(event.deltaY);
+                this.viewSystem.zoomBy(Math.max(-1,Math.min(1,ticks)));
+            }
         }, {passive: true});
         window.addEventListener('keydown', event => {
             if (event.repeat) return;
@@ -451,12 +524,12 @@ export class SurvivalGame {
         this.scene.onBeforeRenderObservable.add(() => {
             if (this.paused) return;
             // Update player physics
-            this.playerSystem.update();
-            this.touchControls?.update();
+            const dt=this.motionStep;
+            this.touchControls?.update(dt);
+            this.playerSystem.update(dt);
             if (this.primaryHeld) this.primaryAction(false);
             this.buildSystem.updatePlacement();
 
-            const dt = Math.min(this.engine.getDeltaTime() / 1000, .05);
             this.quality.update(this.engine.getDeltaTime() / 1000);
             const underground = this.dungeonSystem.active;
             // Check if we need to update terrain chunks (the surface waits while underground)
@@ -488,8 +561,24 @@ export class SurvivalGame {
         this.engine.runRenderLoop(() => {
             this.frame = (this.frame || 0) + 1;
             // A controller is read every frame, in the world and in menus alike.
-            this.gamepad?.update(this.engine.getDeltaTime() / 1000);
-            this.terrainSystem.processChunkQueue();
+            const stamp=document.timeline?.currentTime;
+            this.motionStep=motionSeconds(stamp,this.lastMotionStamp,this.engine.getDeltaTime());
+            this.lastMotionStamp=this.paused ? null : stamp;
+            this.gamepad?.update(this.paused ? this.engine.getDeltaTime()/1000 : this.motionStep);
+            // Leave the first render after a camera change free of streaming
+            // and ray picks. Resume both on the following frame.
+            const switching=this.viewSystem.mode!==this.lastDrawnMode;
+            this.lastDrawnMode=this.viewSystem.mode;
+            // The HUD refresh casts a targeting ray. Keep it and chunk
+            // creation on separate frames while the player is moving.
+            // Never defer two successive streaming opportunities on slow devices.
+            // Use the same timestamp for both decisions. A long terrain
+            // step must not make a second heavy job due in this frame.
+            const hudTime=performance.now();
+            this.deferredForHUD=!switching && !this.paused && !this.deferredForHUD &&
+                this.uiSystem.refreshDue(hudTime);
+            if (!switching && !this.deferredForHUD) this.terrainSystem.processChunkQueue();
+            else this.claimHeavy();
             this._buildingStreamAccumulator += Math.min(.05,this.engine.getDeltaTime()/1000);
             if (this._buildingStreamAccumulator > .65) {
                 this.buildSystem.update();
@@ -505,12 +594,13 @@ export class SurvivalGame {
             // Update animal spawning and movement
             if (!this.paused) this.animalSystem.update();
             if (!this.paused) this.buildSystem.defend(Math.min(.05, this.engine.getDeltaTime() / 1000));
-            this.uiSystem.update();
+            if (!switching) this.uiSystem.update(hudTime);
 
             // With a menu up nothing in the world moves, so there is no need
             // to redraw it sixty times a second behind the panel.
             if (this.paused && this.uiSystem.started && (this._pausedFrames = (this._pausedFrames || 0) + 1) % 8) return;
-            this.scene.render();
+            // PlayerSystem advances the input camera once, in all three modes.
+            this.scene.render(false);
         });
     }
 

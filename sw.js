@@ -1,13 +1,16 @@
-// Versioned PWA cache. Core game assets are required; remote Babylon is
-// optional at install time but cached when available to support offline play.
-const CACHE_NAME = 'survival-game-v33-controller';
+// The game ships with its engine, workshop and field guide.
+const CACHE_NAME = 'survival-game-v60-0.18.0';
 const ASSETS = [
   './',
   './index.html',
+  './models.html',
+  './resources.html',
+  './vendor/babylon.js',
   './manifest.json',
   './styles.css',
   './js/main.js',
   './js/game.js',
+  './js/components/ground-batches.js',
   './js/utils.js',
   './js/resources.js',
   './js/settings.js',
@@ -27,10 +30,30 @@ const ASSETS = [
   './js/components/pois.js',
   './js/models/pois.js',
   './js/models/avatar.js',
+  './js/models/explorer.js',
+  './js/models/stride.js',
   './js/dungeon.js',
   './js/creatures.js',
   './js/models/creatures.js',
+  './js/models/relics.js',
+  './js/models/guardian.js',
+  './js/models/motion.js',
+  './js/models/fauna.js',
+  './js/models/woodland.js',
+  './js/models/caverns.js',
+  './js/models/depths.js',
+  './js/models/frontier.js',
+  './js/models/legends.js',
+  './js/models/arsenal.js',
+  './js/models/tools.js',
   './js/models/wilderness.js',
+  './js/models/grove.js',
+  './js/models/meadow.js',
+  './js/models/hearth.js',
+  './js/models/timber.js',
+  './js/models/stockade.js',
+  './js/models/highlands.js',
+  './js/models/camp.js',
   './js/components/terrain.js',
   './js/components/exploration.js',
   './js/components/building.js',
@@ -77,17 +100,16 @@ const ASSETS = [
   './icons/icon-192x192.png',
   './icons/icon-512x512.png'
 ];
-const REMOTE_ENGINE = 'https://cdn.babylonjs.com/babylon.js';
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     // Fail install only when a core local asset is actually unavailable.
     await cache.addAll(ASSETS);
-    // The engine is cross-origin, so a temporary CDN failure must not block
-    // local PWA updates. It will also be cached during normal online play.
-    try { await cache.add(REMOTE_ENGINE); }
-    catch (error) { console.info('Babylon engine will cache on next online load', error); }
+    // Cache the compressed sounds for offline play. Keep the
+    // synthesizer available if any individual request fails.
+    await Promise.allSettled(['bird', 'chest', 'chop', 'drip', 'growl', 'howl', 'mine', 'rattle', 'roar', 'shrine', 'stairs', 'thunder', 'timber', 'trap']
+      .map(name => cache.add('./audio/' + name + '.mp3')));
     await self.skipWaiting();
   })());
 });
@@ -106,9 +128,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   const local = url.origin === self.location.origin;
-  const engine = request.url === REMOTE_ENGINE;
-  // External font/CDN resources other than our engine are handled by browser.
-  if (!local && !engine) return;
+  if (!local) return;
 
   event.respondWith((async () => {
     const saved = await caches.match(request);

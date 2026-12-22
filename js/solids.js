@@ -69,13 +69,61 @@ export function clearOf(point, feet, objects, body = BODY) {
 // For aiming: only things near enough to matter are worth a ray. `origin` is
 // where the ray starts and `reach` how far it goes. Without this a ray is
 // tested against every mesh in the country, most of them a long way off.
-export function withinReach(origin, reach) {
+export function withinReach(origin, reach, direction) {
+    // A frozen field object must overlap the finite sight line's world
+    // bounds. Reject misses before Babylon constructs an inverse transform
+    // and tests the model. Leave moving actors and other picks unchanged.
+    const dx=(direction?.x ?? 0)*reach, dy=(direction?.y ?? 0)*reach, dz=(direction?.z ?? 0)*reach;
+    const pad=.01;
+    const x0=origin.x+Math.min(0,dx)-pad,x1=origin.x+Math.max(0,dx)+pad;
+    const y0=origin.y+Math.min(0,dy)-pad,y1=origin.y+Math.max(0,dy)+pad;
+    const z0=origin.z+Math.min(0,dz)-pad,z1=origin.z+Math.max(0,dz)+pad;
     return mesh => {
-        if (!mesh.isEnabled() || !mesh.isVisible || !mesh.isPickable) return false;
-        const sphere = mesh.getBoundingInfo?.().boundingSphere;
+        if (!mesh.isPickable) return false;
+        const bounds=mesh.getBoundingInfo?.();
+        if(direction && mesh.homeChunk && mesh.isWorldMatrixFrozen && bounds?.boundingBox){
+            const {minimumWorld:lo,maximumWorld:hi}=bounds.boundingBox;
+            if(lo.x>x1 || hi.x<x0 || lo.z>z1 || hi.z<z0 || lo.y>y1 || hi.y<y0)return false;
+        }
+        if(!mesh.isVisible || !mesh.isEnabled())return false;
+        const sphere = bounds?.boundingSphere;
         if (!sphere) return true;
         const centre = sphere.centerWorld, far = reach + sphere.radiusWorld;
         const dx = centre.x - origin.x, dy = centre.y - origin.y, dz = centre.z - origin.z;
         return dx * dx + dy * dy + dz * dz <= far * far;
+    };
+}
+
+// A short aim ray crosses only a small fraction of a 40 x 40 height field.
+// Babylon hands the submesh a local-space ray. Restrict its triangle loop
+// to the rows and columns touched by the segment, in the original face order.
+// There is still a single rendered submesh and the same exact triangle test.
+export function boundGroundPicks(mesh,size,divisions) {
+    const sub=mesh.subMeshes[0], count=divisions*divisions*6;
+    if (!sub || sub.indexStart!==0 || sub.indexCount!==count || mesh.subMeshes.length!==1) return;
+    const original=sub.intersects, scale=divisions/size, half=divisions*.5;
+    sub.intersects=function(ray,points,indices,first,predicate) {
+        if (predicate || !(ray.length<=size) || this.indexCount!==count || mesh.material?.fillMode!==0)
+            return original.call(this,ray,points,indices,first,predicate);
+        const a=half+ray.origin.x*scale, b=half-ray.origin.z*scale;
+        const x=a+ray.direction.x*ray.length*scale, z=b-ray.direction.z*ray.length*scale;
+        // Include a guard cell for floating point rounding at shared edges.
+        const left=Math.max(0,Math.floor(Math.min(a,x))-1);
+        const right=Math.min(divisions-1,Math.floor(Math.max(a,x))+1);
+        const top=Math.max(0,Math.floor(Math.min(b,z))-1);
+        const bottom=Math.min(divisions-1,Math.floor(Math.max(b,z))+1);
+        let best=null;
+        for(let row=top;row<=bottom;row++){
+            const end=6*(row*divisions+right+1);
+            for(let k=6*(row*divisions+left);k<end;k+=3){
+                const hit=ray.intersectsTriangle(points[indices[k]],points[indices[k+1]],points[indices[k+2]]);
+                if(hit && (!best || hit.distance<best.distance)){
+                    hit.faceId=k/3;
+                    if(first) return hit;
+                    best=hit;
+                }
+            }
+        }
+        return best;
     };
 }

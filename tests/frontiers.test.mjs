@@ -1,3 +1,4 @@
+import {prepareMovement} from './player-fixture.mjs';
 // Tests for the frontier update: surface regions and their wildlife, the bow,
 // perks, and the items and recipes that came with them.
 import test from 'node:test';
@@ -75,6 +76,7 @@ function world() {
         swimSpeed: .15, swimDepth: 1.25, surfaceOffset: .35, oxygenDepletionRate: .2, oxygenRefillRate: .5,
         slowDamage: 0, lastDamageCause: '', keys: {jump: false, descend: false, sprint: false}
     });
+    prepareMovement(player);
     game.inventorySystem = new InventorySystem(game);
     game.combatSystem = new CombatSystem(game);
     game.survivalSystem = new SurvivalSystem(game);
@@ -664,10 +666,10 @@ test('choosing a perk spends the point and changes the game', () => {
 
         perks.ranks = {};
         player.update();
-        const pace = camera.speed;
+        const pace = player.moveSpeed;
         perks.ranks = {fleet: 3};
         player.update();
-        assert.ok(Math.abs(camera.speed / pace - 1.18) < 1e-9);
+        assert.ok(Math.abs(player.moveSpeed / pace - 1.18) < 1e-9);
 
         perks.ranks = {acrobat: 2};
         player.dodgeReadyAt = 0;

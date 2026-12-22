@@ -1,5 +1,5 @@
 // Player system for handling player controls and physics
-import { SPEED, MAX_STEP_UNITS, keyboardSpeed, frameFactor } from '../movement.js';
+import { SPEED, lookRemainder, MAX_STEP_UNITS, MAX_STEP_SECONDS } from '../movement.js';
 import { difficultyOf } from '../difficulty.js';
 import { clearOf, EYE } from '../solids.js';
 // How close (beyond its own size) a wall or tower must be before the engine's
@@ -10,6 +10,31 @@ export const DODGE = Object.freeze({distance: 3.4, invulnerable: 340, cooldown: 
 
 // Harm that armour cannot turn aside.
 const ENVIRONMENTAL = new Set(['drowning', 'starvation', 'thirst', 'the cold', 'a long fall', 'venom']);
+
+// A camera normally passes no excluded mesh, so the collision coordinator
+// scans every render mesh again on each slide. Use our non-solid player
+// proxy to pass the current solids in scene order, including new builds.
+export function bindCameraSolids(scene,camera,proxy) {
+    const coordinator=scene.collisionCoordinator;
+    if(!coordinator?.getNewPosition || !proxy)return;
+    const original=coordinator.getNewPosition, nearby=[];
+    coordinator.getNewPosition=function(position,velocity,collider,retries,excluded,done,id,slide){
+        if(id===camera.uniqueId && !excluded && !proxy.checkCollisions){
+            let used=0;
+            const meshes=scene.meshes;
+            for(let i=0;i<meshes.length;i++){
+                const m=meshes[i];
+                // Chunk resources use the separate trunk/rock resolver.
+                if(!m.homeChunk && m.checkCollisions)nearby[used++]=m;
+            }
+            nearby.length=used;
+            proxy.surroundingMeshes=nearby;
+            proxy.collisionMask=collider.collisionMask;
+            excluded=proxy;
+        }
+        return original.call(this,position,velocity,collider,retries,excluded,done,id,slide);
+    };
+}
 
 export class PlayerSystem {
     constructor(game) {
@@ -72,6 +97,7 @@ export class PlayerSystem {
         this.camera = new BABYLON.FreeCamera("playerCamera", new BABYLON.Vector3(spawnX,
             this.game.terrainSystem ? this.game.terrainSystem.getPerlinHeight(spawnX, spawnZ) + 2 : spawnY, spawnZ), this.scene);
         this.camera.rotation.set(0, 0, 0);
+        this.camera.inputs.removeByType("FreeCameraKeyboardMoveInput");
         this.camera.attachControl(this.game.engine.getRenderingCanvas(), true);
         
         // Spawn immediately: terrain generation is synchronous, so the delayed
@@ -81,16 +107,14 @@ export class PlayerSystem {
         this.camera.ellipsoid = new BABYLON.Vector3(1, 1.8, 1);
         this.camera.checkCollisions = true;
         this.camera.applyGravity = false; // We'll handle gravity manually
-        this.camera.inertia = 0.12; // Prevent persistent camera/movement drift.
-        // Ground speed in units a second; the thumbstick reads it too.
+        this.camera.inertia = 0;
+        // All three look inputs share the time-based filter below.
+        this.camera.movement.rotationInertia = 0;
         this.moveSpeed = SPEED.walk;
-        this.camera.speed = keyboardSpeed(this.moveSpeed, this.camera.inertia);
+        this.resetMovement();
         this.camera.angularSensibility = 2200;
         this.camera.minZ = 0.1;
-        this.camera.keysUp = [87]; // W
-        this.camera.keysDown = [83]; // S
-        this.camera.keysLeft = [65]; // A
-        this.camera.keysRight = [68]; // D
+
         
         // Trunks and boulders are circles to walk round. This runs once the
         // camera has taken its step and before the frame is drawn, so the
@@ -99,6 +123,7 @@ export class PlayerSystem {
 
         // Create player mesh
         this.playerMesh = this.createPlayerMesh();
+        bindCameraSolids(this.scene,this.camera,this.playerMesh);
     }
 
     // Walls, towers, shelters and palisades are solid as built, and the
@@ -133,6 +158,7 @@ export class PlayerSystem {
     clearSolids() {
         if (this.isDead || this.game.dungeonSystem?.active) return false;
         const objects = this.game.inventorySystem?.harvestableObjects, at = this.camera.position;
+        if(this.game.terrainSystem?.hasNearbyResource?.(at)===false)return false;
         return objects ? clearOf(at, at.y - EYE, objects) : false;
     }
     
@@ -186,6 +212,7 @@ export class PlayerSystem {
     
     // Handle key state updates
     updateKeyState(keyCode, isPressed) {
+        if (Object.hasOwn(this.axes,keyCode)) this.axes[keyCode]=isPressed;
         if (keyCode === 32) { // Space key for jump
             this.keys.jump = isPressed;
         } else if (keyCode === 17) { // Ctrl key for descend
@@ -212,9 +239,71 @@ export class PlayerSystem {
         return true;
     }
 
-    update() {
-        const deltaTime = Math.min(2.5, this.game.scene.getAnimationRatio());
-        this.watchSolids(Math.min(.25, (this.game.engine?.getDeltaTime?.() ?? 16) / 1000));
+    resetMovement() {
+        this.axes = {87:false, 65:false, 83:false, 68:false};
+        this.vx = this.vz = this.moveX = this.moveZ = 0;
+        this.previous = null;
+        this.resetLook();
+        this.camera.movement?.resetPanVelocity?.();
+        this.camera.movement?.resetRotationVelocity?.();
+    }
+
+    resetLook() {
+        this.lastPitch=this.camera.rotation?.x ?? 0;
+        this.lastYaw=this.camera.rotation?.y ?? 0;
+        this.pitchTail=this.yawTail=0;
+    }
+
+    settleLook(seconds) {
+        const r=this.camera.rotation;
+        if(this.lastYaw===undefined) this.resetLook();
+        const overhead=this.game.viewSystem?.mode==='overhead';
+        const yawChange=r.y-this.lastYaw, pitchChange=r.x-this.lastPitch;
+        const yaw=lookRemainder(this.yawTail,yawChange,seconds);
+        const pitch=overhead ? 0 : lookRemainder(this.pitchTail,pitchChange,seconds);
+        this.lastYaw=r.y+=this.yawTail-yaw;
+        this.lastPitch=r.x=overhead ? 0 : Math.max(-1.570796,Math.min(1.570796,r.x+this.pitchTail-pitch));
+        this.yawTail=yaw;
+        this.pitchTail=pitch;
+    }
+
+    // One world-space step per render. Keep walking parallel to the ground
+    // even when looking down. Stick input already arrives in world space.
+    advance(seconds) {
+        const cam=this.camera, dir=cam.cameraDirection, keys=this.axes;
+        const side=Number(keys[68])-Number(keys[65]), front=Number(keys[87])-Number(keys[83]);
+        const yaw=cam.rotation.y, sin=Math.sin(yaw), cos=Math.cos(yaw);
+        const pace=this.moveSpeed/Math.max(1,Math.hypot(side,front));
+        const pitch=this.isFlying ? cam.rotation.x : 0;
+        const forward=front*pace*Math.cos(pitch);
+        let vx=side*pace*cos+forward*sin, vz=forward*cos-side*pace*sin;
+        if (seconds>0) {
+            vx+=dir.x/seconds;
+            vz+=dir.z/seconds;
+        }
+        const scale=Math.max(1,Math.hypot(vx,vz)/this.moveSpeed);
+        vx/=scale; vz/=scale;
+        // Integrate exponential acceleration analytically so a press covers
+        // the same distance at different frame rates, even on release.
+        const tau=(vx||vz) ? .048 : .029, weight=1-Math.exp(-seconds/tau);
+        dir.x=vx*seconds+(this.vx-vx)*tau*weight;
+        dir.z=vz*seconds+(this.vz-vz)*tau*weight;
+        this.vx+=(vx-this.vx)*weight;
+        this.vz+=(vz-this.vz)*weight;
+        dir.y-=front*pace*Math.sin(pitch)*seconds;
+        if (this.dodgeLeft>0) {
+            const step=Math.min(this.dodgeLeft,DODGE.speed*seconds,MAX_STEP_UNITS);
+            this.dodgeLeft-=step;
+            dir.x+=this.dodgeX*step;
+            dir.z+=this.dodgeZ*step;
+        }
+        cam.update();
+        this.settleLook(seconds);
+    }
+
+    update(seconds=Math.min(MAX_STEP_SECONDS, Math.max(0,this.game.engine.getDeltaTime()/1000))) {
+        const deltaTime=seconds*60;
+        this.watchSolids(seconds);
 
         // Check for death first
         if (this.isDead) {
@@ -222,6 +311,11 @@ export class PlayerSystem {
             return; // Skip other updates if dead
         }
 
+        // Discard residual motion after a warp, respawn or dungeon change.
+        if (this.previous && Math.hypot(this.camera.position.x-this.previous.x,this.camera.position.z-this.previous.z)>4) {
+            this.vx=this.vz=this.moveX=this.moveZ=0;
+            this.resetLook();
+        }
         // Remember which way the player is travelling, for the dodge.
         const here = this.camera.position;
         if (this.previous) {
@@ -229,17 +323,7 @@ export class PlayerSystem {
             if (Math.hypot(stepX, stepZ) < 2) { this.moveX = stepX; this.moveZ = stepZ; }
             this.previous.x = here.x; this.previous.z = here.z;
         } else this.previous = {x: here.x, z: here.z};
-        // Mid-dodge: push through the camera's own movement so walls and trees still stop it.
-        // The dodge covers a fixed distance however fast frames are arriving.
-        if (this.dodgeLeft > 0 && this.camera.cameraDirection) {
-            const seconds = Math.min(.05, (this.game.engine?.getDeltaTime?.() ?? 16) / 1000);
-            const step = Math.min(this.dodgeLeft, DODGE.speed * seconds, MAX_STEP_UNITS);
-            this.dodgeLeft -= step;
-            // The camera carries a little of each push into the next frame.
-            const push = step * (1 - (this.camera.inertia || 0));
-            this.camera.cameraDirection.x += this.dodgeX * push;
-            this.camera.cameraDirection.z += this.dodgeZ * push;
-        }
+        this.advance(seconds);
 
         // Get current position info
         const x = this.camera.position.x;
@@ -279,9 +363,6 @@ export class PlayerSystem {
             : depth > 0.35 ? SPEED.wade // Wading through the shallows is slow going.
             : this.keys.sprint ? SPEED.sprint : SPEED.walk) * (1 + (this.game.gear?.stat('swiftness') || 0) / 100)
             * (this.game.buffs?.factor('speed') || 1) * (1 + (this.game.perks?.value('speed') || 0));
-        const engine = this.game.engine;
-        this.camera.speed = keyboardSpeed(this.moveSpeed, this.camera.inertia,
-            engine?.getFps ? frameFactor(engine.getDeltaTime(), engine.getFps()) : 0);
         // Venom works on its own clock and cannot be dodged or armoured against.
         if (this.poisonLeft > 0) {
             const seconds = Math.min(.05, (this.game.engine?.getDeltaTime?.() ?? 16) / 1000);
@@ -336,8 +417,8 @@ export class PlayerSystem {
 
         } else if (!this.isGrounded) {
             // Normal jumping and gravity when not flying or swimming
+            this.camera.position.y += (this.jumpVelocity - this.gravity*(deltaTime+1)*.5)*deltaTime;
             this.jumpVelocity -= this.gravity * deltaTime;
-            this.camera.position.y += this.jumpVelocity * deltaTime;
 
             // Check if we've landed
             // Make sure terrainSystem is initialized before trying to get height

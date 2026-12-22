@@ -1,3 +1,4 @@
+import { poseTool, poseFlame } from '../models/tools.js';
 // Moment-to-moment feedback: debris bursts, struck-object shake, toppling
 // trees, floating damage numbers, the hurt vignette, the tool held in view,
 // firelight and the torch. Everything here is cosmetic; gameplay systems call
@@ -201,26 +202,13 @@ export class EffectsSystem {
     poseHeld(t) {
         const mesh = this.held;
         if (!mesh) return;
-        // t runs 0..1 through the swing: a quick chop out and an eased return.
-        const arc = t <= 0 || t >= 1 ? 0 : Math.sin(Math.min(1, t * 1.6) * Math.PI) * (this.swingHeavy ? 1.3 : 1);
-        // On a tall phone screen the view is narrow, so bring the hands inward.
-        const side = this.sideScale();
-        mesh.scaling.setAll(this.heldScale * (.45 + .55 * side));
-        if (this.heldKind === 'spear') {
-            // Held low and level; a thrust drives it straight ahead.
-            mesh.position.set(.3 * side, -.27, .62 + arc * .55);
-            mesh.rotation.set(-.07, -.1, 0);
-        } else {
-            // Handle angled up from the lower right; the swing chops it forward.
-            mesh.position.set((.34 - arc * .08) * side, -.26 - arc * .04, .7 + arc * .14);
-            mesh.rotation.set(.3 + arc * 1.05, -.25, -.12);
-        }
+        poseTool(mesh,this.heldKind,t,this.swingHeavy,this.sideScale(),this.heldScale);
     }
 
     sideScale() {
         const camera = this.game.playerSystem?.camera;
         const aspect = camera ? this.game.engine.getAspectRatio(camera) : 1.6;
-        return Math.max(.35, Math.min(1, aspect / 1.5));
+        return Math.max(.22, Math.min(1, aspect / 1.5));
     }
 
     swing(kind = 'tool', heavy = false) {
@@ -243,7 +231,7 @@ export class EffectsSystem {
             mesh.isPickable = false;
             mesh.renderingGroupId = 1;
             mesh.material.fogEnabled = false;
-            mesh.material.emissiveColor = new BABYLON.Color3(.5, .32, .14);
+            mesh.material.emissiveColor = new BABYLON.Color3(.34, .21, .075);
             mesh.scaling.setAll(.42);
             mesh.position.set(-.4, -.27, .8);
             mesh.rotation.set(.25, 0, .18);
@@ -331,7 +319,13 @@ export class EffectsSystem {
         if (this.fireLight.isEnabled()) this.fireLight.intensity = 1.5 * flicker * dark;
         if (this.torchLit) {
             const camera = this.game.playerSystem.camera;
-            if (this.torchMesh) this.torchMesh.position.x = -.4 * this.sideScale();
+            if (this.torchMesh?.isEnabled()) {
+                const side=this.sideScale();
+                this.torchMesh.position.set(-side*(.288+.112*side),-.19,.8);
+                this.torchMesh.rotation.z=.18*side;
+                this.torchMesh.scaling.setAll(.415*(.69+.31*side));
+                poseFlame(this.torchMesh,this.reducedMotion ? 0 : time/1000);
+            }
             this.torchLight.position.copyFrom(camera.position);
             this.torchLight.intensity = 1.15 * flicker * dark;
         }

@@ -7,6 +7,21 @@ covers every version: up to v0.11.0 each has a post of its own, and from
 v0.12.0 on a post may cover several, under the newest one's number.
 The README has the full notes for every update.
 
+## v0.18.0 (2026-12-22)
+
+### Changed
+- Refined the explorer's stride, turns and tool poses, along with wildlife,
+  dungeon creatures, ice wolves and the three legends.
+- Reworked terrain, trails, landmarks, foliage, camp structures and dungeon
+  props. [Compare before and after](docs/pace-5/README.md).
+- Smoothed movement and camera follow in first person, third person and
+  overhead. Terrain streaming now spreads work across frames. Heavy scenes
+  can still hitch.
+- Updated forest and dungeon sounds. The game caches 14 local clips and
+  can synthesise effects when a clip is unavailable.
+- Bundled Babylon.js 9.32.0 for local and offline play. Existing save keys,
+  controls and progression carry over.
+
 ## v0.17.0 (2026-12-10)
 
 ### Added
